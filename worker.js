@@ -4718,6 +4718,14 @@ function allowCreate(c) {
   return b.n <= 20;
 }
 const POLICY_LOCKED_BLOCK = new Set(["create_spending_policy", "set_policy_enabled", "create_paywall", "set_paywall_enabled"]);
+// Every tool declares all four MCP hints as booleans (directories such as OpenAI's reject tools that don't).
+for (const t of TOOLS) {
+  const h = (t.annotations = { ...(t.annotations || {}) });
+  if (typeof h.readOnlyHint !== "boolean") h.readOnlyHint = false;
+  if (typeof h.destructiveHint !== "boolean") h.destructiveHint = false;
+  if (typeof h.idempotentHint !== "boolean") h.idempotentHint = !!h.readOnlyHint;
+  if (typeof h.openWorldHint !== "boolean") h.openWorldHint = true;
+}
 const TOOL_MAP = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 // The default connection shows 10 core tools with short "use when" descriptions and only the
 // inputs most agents need. Every tool (and every input) still works when called; /mcp/full lists all.
