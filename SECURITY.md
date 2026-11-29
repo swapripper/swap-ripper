@@ -7,6 +7,7 @@ Swap Ripper moves real money for AI agents, so security reports are taken seriou
 Please **do not open a public issue** for security problems. Report them privately:
 
 - **GitHub private reporting:** [Report a vulnerability](https://github.com/swapripper/swap-ripper/security/advisories/new)
+- **Email:** swapripperhq@gmail.com (put "SECURITY" in the subject)
 
 Include what you found, how to reproduce it, and what an attacker could do with it. You'll get an acknowledgement within 72 hours, and we'll keep you updated until it's fixed. Please give us a reasonable time to fix the issue before disclosing it publicly.
 

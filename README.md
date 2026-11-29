@@ -272,6 +272,10 @@ Create a policy at [/limits](https://swap-ripper.szydlow45.workers.dev/limits) o
 - Provided as-is. Always double-check addresses.
 - By using Swap Ripper you agree to the [Terms of Service](https://swap-ripper.szydlow45.workers.dev/terms).
 
+## Contact and partnerships
+
+Building a wallet, agent platform, paid API or blockchain integration? Email **swapripperhq@gmail.com**. Integrations, co-marketing and referral deals are welcome. Bugs go to [GitHub issues](https://github.com/swapripper/swap-ripper/issues); security reports to [SECURITY.md](SECURITY.md).
+
 ## Self-host
 
 `worker.js` is a single-file Cloudflare Worker with no dependencies. Set `FEE_RECIPIENT`, `FEE_BPS` and the `ONECLICK_JWT` secret, and optionally bind a KV namespace as `STATS`. Relay routing needs `RELAY_API_KEY` and `RELAY_FEE_TO`.

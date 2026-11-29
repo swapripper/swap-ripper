@@ -4044,7 +4044,7 @@ ${c.exposureExtras ? `<section class="band" id="fix"><div class="wrap">
 ${affiliate ? '<p class="hint" style="flex-basis:100%">We may earn a commission if you buy through these links, at no extra cost to you. It helps keep this tool free.</p>' : ""}</div>
 </div></section>
 <section class="band tip"><div class="wrap"><div><h2>Found this useful?</h2><p class="lede" style="font-size:16px;margin:0">This tool is free, with no ads and no sign-up. If it helped, you can leave a tip in any coin you hold. It arrives as USDC, through Swap Ripper.</p></div><a class="tipb" href="${hx(tipLink)}">Leave a tip in any coin</a></div></section>
-` : ""}<footer><div class="wrap">Free, read-only, no sign-up. Results come from public blockchain data and are for information only, not financial or security advice. Made by <a href="/">Swap Ripper</a>, payments for AI agents in any coin. <a href="/terms">Terms</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a></div></footer>
+` : ""}<footer><div class="wrap">Free, read-only, no sign-up. Results come from public blockchain data and are for information only, not financial or security advice. Made by <a href="/">Swap Ripper</a>, payments for AI agents in any coin. <a href="/terms">Terms</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a> · Contact: <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a></div></footer>
 <script>
 {
 const f=document.getElementById("f"),inp=document.getElementById("addr"),go=document.getElementById("go"),res=document.getElementById("res"),lock=document.getElementById("lock"),cap=document.getElementById("cap"),dot=document.getElementById("dot"),slot=document.getElementById("slot");
@@ -4077,6 +4077,7 @@ document.querySelectorAll(".ex").forEach((b)=>b.addEventListener("click",()=>{in
 function securityTxt(origin) {
   const exp = new Date(Date.now() + 300 * 86400e3).toISOString().slice(0, 10) + "T00:00:00Z";
   return "Contact: https://github.com/swapripper/swap-ripper/security/advisories/new\n" +
+    "Contact: mailto:swapripperhq@gmail.com\n" +
     "Contact: https://github.com/swapripper/swap-ripper/issues\n" +
     "Expires: " + exp + "\n" +
     "Policy: https://github.com/swapripper/swap-ripper/blob/main/SECURITY.md\n" +
@@ -4894,6 +4895,7 @@ function llmsTxt(origin, c) {
 
 - Service fee: ${discountText(c)}, built into quotes. No API key. No sign-up. Non-custodial. Max $${MAX_USD.toLocaleString("en-US")} per payment.
 - Terms of Service: ${origin}/terms (as-is software; you are responsible for addresses and amounts).
+- Contact and partnerships: swapripperhq@gmail.com
 - Quantum-safe receipts: get_receipt with quantum_safe=true adds an ML-DSA-44 (NIST FIPS 204) signature anyone can verify offline. Public key: ${origin}/.well-known/receipt-keys.json
 - Referral program: share ${origin}/mcp/r/<your NEAR account> (or pass referrer=<your NEAR account> on any call) and earn 1/3 of the fee on payments it routes through NEAR Intents. The user always gets the better price either way. Earnings: ${origin}/api/referrals?referrer=<your NEAR account>
 
@@ -4931,7 +4933,7 @@ function agentCard(origin) {
     description: DESCRIPTION,
     url: `${origin}/mcp`,
     version: VERSION,
-    provider: { organization: "Swap Ripper", url: origin },
+    provider: { organization: "Swap Ripper", url: origin, email: "swapripperhq@gmail.com" },
     documentationUrl: `${origin}/llms.txt`,
     capabilities: { streaming: false, pushNotifications: false },
     defaultInputModes: ["application/json"],
@@ -5159,6 +5161,7 @@ footer a{color:var(--soft)}
 <details><summary>How can I try it without risking anything?</summary><p>Add <code>test: true</code> to any call. Your agent runs a complete payment, with quote, wallet link, status and signed receipt, and no money moves.</p></details>
 <details><summary>Who runs Swap Ripper?</summary><p>An independent developer. The code is open source (MIT) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>, so anyone can read exactly what it does with a request. It runs on Cloudflare and settles through the NEAR Intents and Relay networks.</p></details>
 <details><summary>What do you store about me?</summary><p>Daily counts of how the service is used and the names of apps that connect. No IP addresses. Invoices, spending limits and paywalls are stored only so they work. See the <a href="/terms">Terms</a> for details.</p></details>
+<details><summary>Can we partner or integrate?</summary><p>Yes, gladly. Wallets, agent platforms, API sellers and blockchain teams can email <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a>. Integrations, co-marketing and referral deals are all welcome.</p></details>
 <details><summary>How do I report a problem?</summary><p>Open an issue on <a href="https://github.com/swapripper/swap-ripper/issues">GitHub</a>. Found a security problem? Please report it privately through <a href="https://github.com/swapripper/swap-ripper/security">GitHub security reporting</a> instead of a public issue; see <a href="/.well-known/security.txt">security.txt</a>.</p></details>
 </div></section>
 
@@ -5173,7 +5176,7 @@ footer a{color:var(--soft)}
 <details><summary>REST endpoints and docs</summary><ul class="small"><li>OpenAPI spec: <a href="/openapi.json">/openapi.json</a></li><li>Agent card: <a href="/.well-known/agent.json">/.well-known/agent.json</a></li><li>Official MCP Registry: <a href="https://registry.modelcontextprotocol.io/v0/servers?search=swap-ripper">io.github.swapripper/swap-ripper</a></li></ul></details>
 </div></section>
 
-<footer><div class="wrap">Swap Ripper runs on the NEAR Intents and Relay solver networks. Open source (MIT) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>. Not available in sanctioned jurisdictions; crypto sent to a wrong address can't be recovered. Max $1,000 per payment. <a href="/terms">Terms of Service</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a> · <a href="/.well-known/security.txt">Security</a> · Free tool: <a href="/exposure">Is your crypto's public key exposed?</a></div></footer>
+<footer><div class="wrap">Swap Ripper runs on the NEAR Intents and Relay solver networks. Open source (MIT) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>. Not available in sanctioned jurisdictions; crypto sent to a wrong address can't be recovered. Max $1,000 per payment. <a href="/terms">Terms of Service</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a> · <a href="/.well-known/security.txt">Security</a> · Partnerships: <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a> · Free tool: <a href="/exposure">Is your crypto's public key exposed?</a></div></footer>
 
 <script>
 const O=${JSON.stringify(origin)};
