@@ -2627,6 +2627,17 @@ async function createPaymentLink(c, a) {
   };
 }
 
+// One-click install links for MCP clients that support them (Cursor, VS Code).
+function installLinks(origin) {
+  const url = origin + "/mcp";
+  const cfg = JSON.stringify({ type: "http", url });
+  return {
+    cursor: "https://cursor.com/en/install-mcp?name=swap-ripper&config=" + encodeURIComponent(btoa(cfg)),
+    vscode: "https://insiders.vscode.dev/redirect/mcp/install?name=swap-ripper&config=" + encodeURIComponent(cfg),
+    claude_code: "claude mcp add --transport http swap-ripper " + url,
+  };
+}
+
 // A "Pay with any crypto" button sellers can paste into a website, README or email.
 function payButton(origin, url, label) {
   const h = (x) => String(x).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
@@ -3487,6 +3498,7 @@ function serverJson(origin) {
 
 function landing(origin, c) {
   const fee = (c.feeBps / 100).toFixed(1).replace(/\.0$/, "");
+  const inst = installLinks(origin);
   const toolRows = TOOLS.map((t) => `<tr><td><code>${t.name}</code></td><td>${t.title}</td></tr>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Swap Ripper: money for AI agents, in any coin</title>
@@ -3519,6 +3531,8 @@ h1{font:800 clamp(40px,5.6vw,68px)/1.02 "Bricolage Grotesque",sans-serif;letter-
 .connect{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;max-width:520px}
 .connect code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
 .btn{font:600 15px "Instrument Sans",sans-serif;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;text-decoration:none;display:inline-block}
+.hero>*{min-width:0}.connect code{min-width:0}
+.installs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.btn.inst{background:var(--paper);border:1px solid var(--line);color:inherit;font-size:14px;padding:9px 14px}.btn.inst:hover{border-color:var(--violet)}
 .btn.go{background:var(--violet);color:#fff}.btn.go:hover{background:#5527d6;color:#fff}
 .btn.plain{background:transparent;color:var(--ink);border:1px solid var(--line)}.btn.plain:hover{border-color:var(--ink)}
 .small{font-size:14px;color:var(--soft)}
@@ -3585,7 +3599,8 @@ footer a{color:var(--soft)}
 <h1>Money for AI agents,<br>in any coin.</h1>
 <p class="lede">Your agent can pay for anything and get paid by anyone, across 25+ blockchains. You approve each payment with one tap. No account, no API key, and we never hold the money.</p>
 <div class="connect"><code id="mcpurl">${origin}/mcp</code><button class="btn go" id="copy" type="button">Copy</button></div>
-<p class="small">Add this MCP address to Claude, Cursor or any agent. It shows 10 core tools; <code>/mcp/full</code> shows all ${TOOLS.length}.</p>
+<div class="installs"><a class="btn inst" href="${esc(inst.cursor)}" target="_blank" rel="noopener">Add to Cursor</a><a class="btn inst" href="${esc(inst.vscode)}" target="_blank" rel="noopener">Install in VS Code</a><a class="btn inst" href="#connect">Claude and others</a></div>
+<p class="small"><b>Free to try:</b> every tool has a test mode, so you can run a whole payment with no wallet and no money. 10 core tools; <code>/mcp/full</code> shows all ${TOOLS.length}.</p>
 <div class="actions"><a class="btn plain" href="/sell">Sell your API to agents</a><a class="btn plain" href="/limits">Set spending limits</a></div>
 </div>
 
@@ -3648,6 +3663,12 @@ footer a{color:var(--soft)}
 </div></section>
 
 <section><div class="wrap">
+<h2 class="sec">See a whole payment in 17 seconds</h2>
+<p class="sec-lede">An agent pays a 5 USDC invoice with SOL, you approve in your wallet, and a signed receipt comes back. This is test mode: add <code>test: true</code> to any call and run it yourself, free.</p>
+<img src="https://raw.githubusercontent.com/swapripper/swap-ripper/main/assets/demo.gif" alt="Test-mode demo: an agent pays a 5 USDC invoice with SOL, the human approves in their wallet, and a signed receipt comes back" width="960" height="576" loading="lazy" style="width:100%;height:auto;border-radius:14px;margin-top:22px">
+</div></section>
+
+<section><div class="wrap">
 <h2 class="sec">Why agents and builders pick it</h2>
 <div class="facts" style="margin-top:28px">
 <div class="fact"><h3>Compared on two networks</h3><p>Every quote is priced live on NEAR Intents and Relay, and the cheaper one wins. If one is down, the other takes over. The fee is ${fee}%.</p></div>
@@ -3684,7 +3705,7 @@ footer a{color:var(--soft)}
 <script>
 const O=${JSON.stringify(origin)};
 const snippets={
- claude:'{ "mcpServers": { "swap-ripper": { "url": "'+O+'/mcp" } } }',
+ claude:'// Claude.ai or Claude Desktop: Settings > Connectors > Add custom connector, paste '+O+'/mcp\\n// Claude Code:\\n${inst.claude_code}\\n// Cursor, Windsurf and other clients (mcp.json):\\n{ "mcpServers": { "swap-ripper": { "url": "'+O+'/mcp" } } }',
  lc:'from langchain_mcp_adapters.client import MultiServerMCPClient\\nclient = MultiServerMCPClient({"swap-ripper": {"url": "'+O+'/mcp", "transport": "streamable_http"}})\\ntools = await client.get_tools()',
  oai:'from agents import Agent\\nfrom agents.mcp import MCPServerStreamableHttp\\nasync with MCPServerStreamableHttp(params={"url": "'+O+'/mcp"}) as swap:\\n    agent = Agent(name="payer", mcp_servers=[swap])',
  http:'curl -s -X POST '+O+'/api/payany \\\\\\n  -H "content-type: application/json" \\\\\\n  -d \\'{"request": "send 20 USDC to 0x... on base", "test": true}\\''

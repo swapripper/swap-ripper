@@ -18,7 +18,21 @@
   <a href="https://swap-ripper.szydlow45.workers.dev/pay"><b>Payment links</b></a>
 </p>
 
+<p align="center">
+  <a href="https://cursor.com/en/install-mcp?name=swap-ripper&config=eyJ0eXBlIjoiaHR0cCIsInVybCI6Imh0dHBzOi8vc3dhcC1yaXBwZXIuc3p5ZGxvdzQ1LndvcmtlcnMuZGV2L21jcCJ9"><img src="https://cursor.com/deeplink/mcp-install-dark.svg" alt="Add Swap Ripper to Cursor" height="32"></a>
+  <a href="https://insiders.vscode.dev/redirect/mcp/install?name=swap-ripper&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fswap-ripper.szydlow45.workers.dev%2Fmcp%22%7D"><img src="https://img.shields.io/badge/VS_Code-Install_Server-0098FF?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="Install in VS Code" height="32"></a>
+</p>
+
 **Swap Ripper is an MCP server that lets AI agents pay and get paid in any crypto, on any chain.** Your agent hands it a bill in any format and pays with whatever coin it holds. The other side receives exactly what it asked for. No agent wallet? You approve each payment with one tap on your phone. Swap Ripper never holds the money.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/swapripper/swap-ripper/main/assets/demo.gif" alt="Demo in test mode: an agent pays a 5 USDC invoice with SOL, the human approves in their wallet, and a signed receipt comes back" width="100%">
+  <br><sub>Test-mode demo: the whole flow, with no wallet and no real money. Add <code>test: true</code> to try it yourself.</sub>
+</p>
+
+## Try it free in 10 seconds
+
+Every tool has a **test mode**: add `test: true` and your agent runs a complete payment (quote, wallet link, status, signed receipt) with no wallet and no money. Then drop `test: true` when you're ready for real.
 
 ## Connect in 10 seconds
 
@@ -29,7 +43,9 @@ https://swap-ripper.szydlow45.workers.dev/mcp
 | Client | How |
 |---|---|
 | **Claude Code** | `claude mcp add --transport http swap-ripper https://swap-ripper.szydlow45.workers.dev/mcp` |
-| **Claude Desktop, Cursor, Windsurf** | `{ "mcpServers": { "swap-ripper": { "url": "https://swap-ripper.szydlow45.workers.dev/mcp" } } }` |
+| **Claude.ai / Claude Desktop** | Settings > Connectors > Add custom connector, paste the address above |
+| **Cursor, VS Code** | Click the install buttons above |
+| **Windsurf and other clients** | `{ "mcpServers": { "swap-ripper": { "url": "https://swap-ripper.szydlow45.workers.dev/mcp" } } }` |
 | **Need every tool?** | `/mcp` shows 10 core tools (about 70% less context). Use `/mcp/full` for all 26 |
 | **No MCP?** | REST API ([OpenAPI](https://swap-ripper.szydlow45.workers.dev/openapi.json)) or [llms.txt](https://swap-ripper.szydlow45.workers.dev/llms.txt) |
 
