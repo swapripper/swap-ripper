@@ -1,0 +1,60 @@
+import worker from "../worker.js";
+const BASEUSDC="0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", SOLUSDC="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const TOK=[{assetId:"usdc-base",blockchain:"base",symbol:"USDC",decimals:6,price:1,contractAddress:BASEUSDC},
+ {assetId:"usdc-sol",blockchain:"sol",symbol:"USDC",decimals:6,price:1,contractAddress:SOLUSDC},
+ {assetId:"sol",blockchain:"sol",symbol:"SOL",decimals:9,price:150},{assetId:"eth-base",blockchain:"base",symbol:"ETH",decimals:18,price:2000},
+ {assetId:"eth-eth",blockchain:"eth",symbol:"ETH",decimals:18,price:2000},{assetId:"usdc-eth",blockchain:"eth",symbol:"USDC",decimals:6,price:1,contractAddress:"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"},
+ {assetId:"btc",blockchain:"btc",symbol:"BTC",decimals:8,price:60000}];
+let last=null;
+globalThis.fetch=async(u,o={})=>{u=String(u); if(u.endsWith("/v0/tokens"))return new Response(JSON.stringify(TOK));
+ if(u.endsWith("/v0/quote")){last=JSON.parse(o.body);return new Response(JSON.stringify({quote:{depositAddress:"DEPx",amountIn:"1",amountInFormatted:"0.1",amountOutFormatted:"x",deadline:"2026-12-01T00:00:00Z"}}))}
+ return new Response("{}")};
+const env={FEE_RECIPIENT:"swap_ripper.near",FEE_BPS:"20"}; const B="https://x.dev";
+const call=async(args)=>(await (await worker.fetch(new Request(B+"/mcp",{method:"POST",body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"pay",arguments:args}})}),env,{waitUntil(){}})).json()).result;
+let fail=0; const ck=(l,c,x="")=>{console.log((c?"PASS ":"FAIL ")+l,c?"":x); if(!c)fail++;};
+const evm="0x1234567890abcdef1234567890abcdef12345678", sol="9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin", btcA="bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+const PW={pay_with_token:"SOL",pay_with_chain:"solana",refund_address:sol};
+let r=await call({request:"send 20 USDC to "+evm+" on base"});
+ck("text parse-only",!r.isError && r.structuredContent.understood.kind==="text" && r.structuredContent.understood.chain==="base" && r.structuredContent.understood.amount==="20" && /no swap, no fee/.test(r.structuredContent.tip),JSON.stringify(r).slice(0,300));
+r=await call({request:"send 20 USDC to "+evm+" on base",...PW});
+ck("text pays exact",!r.isError && last.swapType==="EXACT_OUTPUT" && last.destinationAsset==="usdc-base" && last.amount==="20000000" && last.recipient===evm && r.structuredContent.deposit_address==="DEPx",JSON.stringify(last));
+r=await call({request:"pay 1,000 USDC on base to "+evm,...PW});
+ck("text variant + commas",!r.isError && last.amount==="1000000000");
+r=await call({request:"send 20 USDC to "+evm});
+ck("EVM without chain asks",r.isError && /Which chain/.test(r.content[0].text));
+r=await call({request:`solana:${sol}?amount=1.5&label=Coffee`,pay_with_token:"USDC",pay_with_chain:"base",refund_address:evm});
+ck("solana pay native",!r.isError && last.destinationAsset==="sol" && last.amount==="1500000000" && r.structuredContent.understood.label==="Coffee",JSON.stringify(last));
+r=await call({request:`solana:${sol}?amount=25&spl-token=${SOLUSDC}`,pay_with_token:"ETH",pay_with_chain:"base",refund_address:evm});
+ck("solana pay spl",!r.isError && last.destinationAsset==="usdc-sol" && last.amount==="25000000");
+r=await call({request:`ethereum:${evm}@8453?value=2.5e15`,...PW});
+ck("eip681 native base",!r.isError && last.destinationAsset==="eth-base" && last.amount==="2500000000000000",JSON.stringify(r).slice(0,200));
+r=await call({request:`ethereum:${BASEUSDC}@8453/transfer?address=${evm}&uint256=10000000`,...PW});
+ck("eip681 erc20",!r.isError && last.destinationAsset==="usdc-base" && last.recipient===evm && last.amount==="10000000",JSON.stringify(r).slice(0,200));
+r=await call({request:`ethereum:${evm}?value=1e17`,...PW});
+ck("eip681 default mainnet",!r.isError && last.destinationAsset==="eth-eth");
+r=await call({request:`ethereum:${evm}@999999?value=1`,...PW});
+ck("eip681 unknown chain msg",r.isError && /isn't supported/.test(r.content[0].text));
+r=await call({request:`bitcoin:${btcA}?amount=0.001`,...PW});
+ck("bip21",!r.isError && last.destinationAsset==="btc" && last.amount==="100000",JSON.stringify(r).slice(0,200));
+r=await call({request:`https://swap-ripper.szydlow45.workers.dev/pay?to=${evm}&token=USDC&chain=base&amount=50&label=Invoice`,...PW});
+ck("payment link",!r.isError && last.amount==="50000000" && r.structuredContent.understood.kind==="payment_link");
+r=await call({request:`https://swap-ripper.szydlow45.workers.dev/pay?to=${evm}&token=USDC&chain=base`,...PW});
+ck("link without amount asks",!r.isError && r.structuredContent.needs==="amount");
+r=await call({request:`https://swap-ripper.szydlow45.workers.dev/pay?to=${evm}&token=USDC&chain=base`,amount:"7",...PW});
+ck("amount override",!r.isError && last.amount==="7000000");
+r=await call({request:{to:evm,token:"USDC",chain:"base",amount:3},...PW});
+ck("json object",!r.isError && last.amount==="3000000");
+const inv={x402Version:1,accepts:[{scheme:"exact",network:"base",maxAmountRequired:"10000",asset:"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",payTo:evm}]};
+r=await call({request:inv});
+ck("x402 routes to fund_x402",!r.isError && r.structuredContent.understood.kind==="x402 invoice" && r.structuredContent.invoice.chain==="base",JSON.stringify(r).slice(0,200));
+r=await call({request:btoa(JSON.stringify(inv)),wallet:evm,...PW});
+ck("x402 base64 funds wallet",!r.isError && last.recipient===evm && last.destinationAsset==="usdc-base",JSON.stringify(r).slice(0,200));
+r=await call({request:"send 20 USDC to "+evm+" on base",pay_with_token:"USDC",pay_with_chain:"base",refund_address:evm});
+ck("same token -> no swap",!r.isError && r.structuredContent.no_swap_needed===true);
+r=await call({request:"send 20 USDC to notanaddress on base",...PW});
+ck("bad address rejected",r.isError);
+r=await call({request:"hello world"});
+ck("gibberish clear error",r.isError && /Couldn't understand/.test(r.content[0].text));
+r=await (await worker.fetch(new Request(B+"/api/payany",{method:"POST",body:JSON.stringify({request:"send 1 SOL to "+sol})}),env)).json();
+ck("REST payany + sol address chain guess",r.understood && r.understood.chain==="sol",JSON.stringify(r).slice(0,200));
+console.log(fail?fail+" FAILED":"ALL v1.8 PASSED");

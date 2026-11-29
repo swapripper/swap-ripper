@@ -1,0 +1,11 @@
+import worker from "../worker.js";
+const store=new Map(); const env={FEE_RECIPIENT:"swap_ripper.near",FEE_BPS:"30",STATS:{get:async k=>store.get(k)??null,put:async(k,v)=>{store.set(k,v)}}};
+const jobs=[]; const ctx={waitUntil:p=>jobs.push(p)};
+globalThis.fetch=async(u)=>new Response(JSON.stringify(String(u).endsWith("/v0/tokens")?[{assetId:"a",blockchain:"sol",symbol:"USDC",decimals:6,price:1}]:{}));
+const B="https://x.dev";
+await worker.fetch(new Request(B+"/"),env,ctx);
+await worker.fetch(new Request(B+"/mcp",{method:"POST",body:JSON.stringify({jsonrpc:"2.0",id:1,method:"initialize",params:{}})}),env,ctx);
+await worker.fetch(new Request(B+"/mcp",{method:"POST",body:JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/call",params:{name:"get_prices",arguments:{}}})}),env,ctx);
+await worker.fetch(new Request(B+"/api/prices"),env,ctx);
+await Promise.all(jobs);
+const r=await (await worker.fetch(new Request(B+"/stats"),env,ctx)).json(); console.log(JSON.stringify(r.totals));

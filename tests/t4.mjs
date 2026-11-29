@@ -1,0 +1,42 @@
+import worker from "../worker.js";
+const BASEUSDC="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", SOLUSDC="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const TOK=[{assetId:"usdc-base",blockchain:"base",symbol:"USDC",decimals:6,price:1,contractAddress:BASEUSDC.toLowerCase()},
+ {assetId:"usdc-sol",blockchain:"sol",symbol:"USDC",decimals:6,price:1,contractAddress:SOLUSDC},
+ {assetId:"sol",blockchain:"sol",symbol:"SOL",decimals:9,price:150},{assetId:"eth-base",blockchain:"base",symbol:"ETH",decimals:18,price:2000}];
+let last;
+globalThis.fetch=async(u,o={})=>{u=String(u); if(u.endsWith("/v0/tokens"))return new Response(JSON.stringify(TOK));
+ if(u.endsWith("/v0/quote")){last=JSON.parse(o.body);const out=last.dry?{amountOutFormatted:"148.5",amountInFormatted:"1"}:{depositAddress:"DEPx",amountIn:"34000000",amountInFormatted:"0.034",amountOutFormatted:"5",deadline:"2026-12-01T00:00:00Z"};return new Response(JSON.stringify({quote:out}))}
+ return new Response("{}")};
+const env={FEE_RECIPIENT:"swap_ripper.near",FEE_BPS:"30"}; const B="https://x.dev";
+const call=async(name,args)=>(await (await worker.fetch(new Request(B+"/mcp",{method:"POST",body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}})}),env,{waitUntil(){}})).json()).result;
+let fail=0; const ck=(l,c,x="")=>{console.log((c?"PASS ":"FAIL ")+l,c?"":x); if(!c)fail++;};
+const evm="0x1234567890abcdef1234567890abcdef12345678", sol="9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+const v1={x402Version:1,error:"X-PAYMENT header is required",accepts:[{scheme:"exact",network:"base",maxAmountRequired:"10000",resource:"https://api.x/weather",description:"Weather data",payTo:"0xabcabcabcabcabcabcabcabcabcabcabcabcabca",asset:BASEUSDC,maxTimeoutSeconds:60}]};
+const v2={x402Version:2,resource:{url:"https://api.x/data"},accepts:[{scheme:"exact",network:"eip155:84532",amount:"1000",asset:"0x036CbD53842c5426634e7929541eC2318f3dCF7e",payTo:evm},{scheme:"exact",network:"eip155:8453",amount:"25000",asset:BASEUSDC,payTo:evm},{scheme:"exact",network:"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",amount:"20000",asset:SOLUSDC,payTo:sol}]};
+let r=await call("fund_x402",{payment_required:v1});
+ck("decode-only v1",!r.isError && r.structuredContent.invoice.required_per_call==="0.01" && r.structuredContent.invoice.chain==="base" && r.structuredContent.invoice.top_up_amount==="5" && /500 calls/.test(r.structuredContent.invoice.covers_about),JSON.stringify(r).slice(0,500));
+r=await call("fund_x402",{payment_required:JSON.stringify(v1),pay_with_token:"SOL",pay_with_chain:"solana"});
+ck("estimate with pay_with",!r.isError && r.structuredContent.estimate && r.structuredContent.estimate.pay_token==="SOL",JSON.stringify(r).slice(0,500));
+r=await call("fund_x402",{payment_required:btoa(JSON.stringify(v2)),pay_with_token:"SOL",pay_with_chain:"solana",wallet:sol,refund_address:sol,top_up_usd:2});
+ck("v2 base64, prefers holder chain (sol), funds wallet",!r.isError && last.swapType==="EXACT_OUTPUT" && last.destinationAsset==="usdc-sol" && last.recipient===sol && last.amount==="2000000" && r.structuredContent.deposit_address==="DEPx",JSON.stringify(last));
+ck("testnet option marked unsupported",r.structuredContent.invoice.all_options[0].supported===false && /testnet/.test(r.structuredContent.invoice.all_options[0].reason));
+r=await call("fund_x402",{payment_required:v2,prefer_network:"base",pay_with_token:"SOL",pay_with_chain:"solana",wallet:evm,refund_address:sol});
+ck("prefer base",!r.isError && last.destinationAsset==="usdc-base" && last.recipient===evm && last.amount==="5000000",JSON.stringify(last));
+r=await call("fund_x402",{payment_required:v1,pay_with_token:"USDC",pay_with_chain:"base"});
+ck("already holds -> no swap",!r.isError && r.structuredContent.no_swap_needed===true,JSON.stringify(r).slice(0,300));
+r=await call("fund_x402",{payment_required:v1,pay_with_token:"SOL",pay_with_chain:"solana",wallet:"notanaddr",refund_address:sol});
+ck("bad wallet rejected",r.isError);
+r=await call("fund_x402",{payment_required:"garbage!!"});
+ck("garbage rejected",r.isError && /402 response/.test(r.content[0].text));
+r=await call("fund_x402",{payment_required:{accepts:[{network:"base-sepolia",asset:"0x1",maxAmountRequired:"1",payTo:evm}]}});
+ck("only testnet -> clear error",r.isError && /testnet/.test(r.content[0].text));
+const big={accepts:[{scheme:"exact",network:"base",maxAmountRequired:"20000000",asset:BASEUSDC,payTo:evm}]};
+r=await call("fund_x402",{payment_required:big});
+ck("invoice bigger than min -> uses invoice amount",r.structuredContent.invoice.top_up_amount==="20");
+r=await (await worker.fetch(new Request(B+"/api/x402",{method:"POST",body:JSON.stringify({payment_required:v1})}),env)).json();
+ck("REST /api/x402",r.invoice && r.invoice.chain==="base",JSON.stringify(r).slice(0,200));
+const llms=await (await worker.fetch(new Request(B+"/llms.txt"),env)).text();
+ck("llms mentions x402",/fund_x402/.test(llms) && /402/.test(llms));
+const home=await (await worker.fetch(new Request(B+"/"),env)).text();
+ck("home x402 section",home.includes("Got HTTP 402?"));
+console.log(fail?fail+" FAILED":"ALL v1.5 PASSED");

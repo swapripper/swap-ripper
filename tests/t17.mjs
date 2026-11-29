@@ -1,0 +1,22 @@
+// v3.3.3: who is connecting (client names), recorded once per day per name
+import worker from "../worker.js";
+const store=new Map(); let puts=0;
+const kv={get:async k=>store.get(k)??null,put:async(k,v)=>{puts++;store.set(k,v)},list:async()=>({keys:[]}),delete:async k=>store.delete(k)};
+globalThis.fetch=async()=>new Response("{}");
+const env={FEE_RECIPIENT:"swap_ripper.near",FEE_BPS:"20",STATS:kv}, pend=[]; const ctx={waitUntil:p=>pend.push(p)};
+let fails=0; const ck=(n,ok,x="")=>{console.log((ok?"PASS ":"FAIL ")+n,ok?"":x); if(!ok)fails++;};
+const rpc=async(body,ua="claude-user/1.0")=>{const r=await worker.fetch(new Request("https://x.dev/mcp",{method:"POST",headers:{"content-type":"application/json",accept:"application/json, text/event-stream","user-agent":ua},body:JSON.stringify(body)}),env,ctx);await r.text();await Promise.all(pend.splice(0));};
+const init=(name)=>rpc({jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-06-18",clientInfo:{name,version:"1"}}});
+for(let i=0;i<20;i++) await init("Cursor");
+await init("claude-ai"); await init("Weird <script> Name!!");
+await rpc({jsonrpc:"2.0",id:2,method:"tools/call",params:{name:"list_chains",arguments:{}}},"python-httpx/0.27");
+const day=new Date().toISOString().slice(0,10); const cl=JSON.parse(store.get(`cl:${day}`)||"{}");
+ck("cursor recorded once", !!cl["connect:cursor"], JSON.stringify(cl));
+ck("claude recorded", !!cl["connect:claude-ai"]);
+ck("name sanitized", !!cl["connect:weird-script-name"], JSON.stringify(Object.keys(cl)));
+ck("tool caller recorded", !!cl["tools:python-httpx"], JSON.stringify(Object.keys(cl)));
+const clPuts=puts; for(let i=0;i<20;i++) await init("Cursor");
+ck("repeat connects don't rewrite the client list", JSON.stringify(JSON.parse(store.get(`cl:${day}`)))===JSON.stringify(cl));
+const st=await (await worker.fetch(new Request("https://x.dev/stats"),env,ctx)).json();
+ck("stats shows clients", st.clients_by_day && st.clients_by_day[0] && st.clients_by_day[0].first_seen["connect:cursor"], JSON.stringify(st).slice(0,300));
+console.log(fails?fails+" FAILED":"ALL v3.3.3 PASSED");

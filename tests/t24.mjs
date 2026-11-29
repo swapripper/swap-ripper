@@ -1,0 +1,42 @@
+// quantum-safe receipts
+import worker from "../worker.js";
+import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
+const store=new Map(); const kv={get:async k=>store.get(k)??null,put:async(k,v)=>{store.set(k,v)},list:async()=>({keys:[]}),delete:async k=>store.delete(k)};
+const DEP="test_abcd1234_efgh5678ij";
+store.set("dep:"+DEP, JSON.stringify({route:"test",send:{amount:"0.07",token:{symbol:"SOL",chain:"sol"}},receive:{exact:"5",token:{symbol:"USDC",chain:"base"}},recipient:"0x1111111111111111111111111111111111111111",fee_bps:20,created_at:"2026-11-29T00:00:00Z"}));
+globalThis.fetch=async()=>new Response("{}",{status:500});
+const env={FEE_BPS:"20",STATS:kv,RECEIPT_SECRET:"unit-test-secret"}, ctx={waitUntil(){}}; let fails=0;
+const ck=(n,ok,x="")=>{console.log((ok?"PASS ":"FAIL ")+n,ok?"":x); if(!ok)fails++;};
+const call=async(name,args,e=env)=>{const r=await worker.fetch(new Request("https://x.dev/mcp",{method:"POST",body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}})}),e,ctx);return (await r.json()).result;};
+// test deposits resolve status without network? use get_swap_status semantics: test deps succeed after time; force by status store
+let r=await call("get_receipt",{deposit_address:DEP});
+console.log("  plain:", r.isError? r.content[0].text.slice(0,120) : Object.keys(r.structuredContent).join(","));
+ck("plain receipt offers quantum_safe upgrade", !r.isError && /quantum_safe=true/.test(r.structuredContent.quantum_safe) && !r.structuredContent.pq_signature);
+let t=performance.now(); r=(await call("get_receipt",{deposit_address:DEP,quantum_safe:true})).structuredContent; const ms=performance.now()-t;
+ck("quantum_safe receipt has ML-DSA signature", r.pq_signature && r.pq_signature.alg==="ML-DSA-44" && r.pq_signature.signature_base64.length>3000, JSON.stringify(r).slice(0,300));
+console.log("   first quantum-safe receipt took", ms.toFixed(1), "ms (includes key derivation)");
+t=performance.now(); await call("get_receipt",{deposit_address:DEP,quantum_safe:true}); console.log("   warm:", (performance.now()-t).toFixed(1),"ms");
+const keys=await (await worker.fetch(new Request("https://x.dev/.well-known/receipt-keys.json"),env,ctx)).json();
+ck("public key published", keys.keys.length===1 && keys.keys[0].alg==="ML-DSA-44" && keys.keys[0].kid===r.pq_signature.kid);
+const keys2=await (await worker.fetch(new Request("https://x.dev/api/receipt_keys"),env,ctx)).json(); ck("REST keys route", keys2.keys[0].kid===keys.keys[0].kid);
+const pk=Uint8Array.from(atob(keys.keys[0].public_key_base64),c=>c.charCodeAt(0)), sig=Uint8Array.from(atob(r.pq_signature.signature_base64),c=>c.charCodeAt(0));
+const msg=(o)=>new TextEncoder().encode("swap-ripper-receipt-v1\n"+JSON.stringify(o,Object.keys(o).sort()));
+ck("independent verification with stock noble library (no Swap Ripper call)", ml_dsa44.verify(sig,msg(r.receipt),pk));
+const forged={...r.receipt,received_amount:"500"};
+ck("tampered receipt fails independent check", !ml_dsa44.verify(sig,msg(forged),pk));
+let v=(await call("verify_receipt",{receipt:r.receipt,signature:r.signature,pq_signature:r.pq_signature})).structuredContent;
+ck("verify_receipt: both signatures valid", v.valid && v.signature_valid && v.pq_signature_valid, JSON.stringify(v));
+v=(await call("verify_receipt",{receipt:forged,pq_signature:r.pq_signature.signature_base64})).structuredContent;
+ck("verify_receipt: tampered fails", !v.valid && v.pq_signature_valid===false);
+v=(await call("verify_receipt",{receipt:r.receipt,signature:r.signature})).structuredContent; ck("old-style verify still works", v.valid===true && v.signature_valid===true);
+v=(await call("verify_receipt",{receipt:r.receipt,pq_signature:"!!garbage"})).structuredContent; ck("garbage pq signature -> invalid, no crash", v.valid===false);
+// key is stable across calls and tied to the secret
+const other=await (await worker.fetch(new Request("https://x.dev/.well-known/receipt-keys.json"),{...env,RECEIPT_SECRET:"different"},ctx)).json();
+ck("different secret -> different key", other.keys[0].kid!==keys.keys[0].kid);
+const none=await (await worker.fetch(new Request("https://x.dev/.well-known/receipt-keys.json"),{FEE_BPS:"20"},ctx)).json();
+ck("no operator secret -> PQ signing disabled", none.keys.length===0);
+const rd=(await call("get_receipt",{deposit_address:DEP,quantum_safe:true},{FEE_BPS:"20",STATS:kv})).structuredContent; ck("disabled: receipt still works without pq", !!rd.signature && !rd.pq_signature);
+const inl=(await call("get_receipt",{deposit_address:DEP},{...env,PQ_INLINE:"1"})).structuredContent; ck("PQ_INLINE signs every receipt", !!inl.pq_signature);
+const core=(await (await worker.fetch(new Request("https://x.dev/mcp",{method:"POST",body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})}),env,ctx)).json()).result.tools;
+ck("core get_receipt lists quantum_safe", !!core.find(t=>t.name==="get_receipt").inputSchema.properties.quantum_safe);
+console.log(fails?`\n${fails} FAILED`:"\nall passed"); process.exit(fails?1:0);

@@ -1,0 +1,21 @@
+import worker from "../worker.js";
+const TOK=[{assetId:"usdc-base",blockchain:"base",symbol:"USDC",decimals:6,price:1,contractAddress:"0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"},{assetId:"usdc-sol",blockchain:"sol",symbol:"USDC",decimals:6,price:1,contractAddress:"EPj"}];
+let quoteFail=false;
+globalThis.fetch=async(u,o={})=>{u=String(u); if(u.endsWith("/v0/tokens"))return new Response(JSON.stringify(TOK));
+ if(u.endsWith("/v0/quote")){ if(quoteFail) return new Response(JSON.stringify({message:"Failed to get quote"}),{status:400}); return new Response(JSON.stringify({quote:{depositAddress:"D1",amountIn:"1",amountInFormatted:"10.1",amountOutFormatted:"10",deadline:"x"}}))}
+ return new Response("{}")};
+const store=new Map(); let writesBroken=false;
+const kv={get:async k=>store.has(k)?store.get(k):null, put:async(k,v)=>{ if(writesBroken && k.startsWith("pspend")) throw new Error("KV limit"); store.set(k,v)}};
+const env={FEE_RECIPIENT:"swap_ripper.near",FEE_BPS:"20",STATS:kv}; const B="https://x.dev";
+const call=async(name,args,path="/mcp")=>(await (await worker.fetch(new Request(B+path,{method:"POST",body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}})}),env,{waitUntil(){}})).json()).result;
+let fail=0; const ck=(l,c,x="")=>{console.log((c?"PASS ":"FAIL ")+l,c?"":x); if(!c)fail++;};
+const evm="0x1234567890abcdef1234567890abcdef12345678", sol="9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+let r=await call("create_spending_policy",{max_per_payment_usd:50,max_per_day_usd:100}); const P="/mcp/p/"+r.structuredContent.policy_id, id=r.structuredContent.policy_id;
+const pay=()=>call("pay_exact",{token:"USDC",chain:"base",amount_out:"10",pay_with_token:"USDC",pay_with_chain:"solana",recipient:evm,refund_address:sol},P);
+writesBroken=true; r=await pay();
+ck("storage full -> payment refused (fail safe)",r.isError && /refused for safety/.test(r.content[0].text));
+writesBroken=false; quoteFail=true; r=await pay();
+ck("quote fails -> reservation released",r.isError && Number(store.get(`pspend:${id}:${new Date().toISOString().slice(0,10)}`))===0);
+quoteFail=false; r=await pay();
+ck("normal payment counted once",!r.isError && r.structuredContent.policy.spent_today_usd===10 && Number(store.get(`pspend:${id}:${new Date().toISOString().slice(0,10)}`))===10);
+console.log(fail?fail+" FAILED":"ALL v3.0.2 PASSED");

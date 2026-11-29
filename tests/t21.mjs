@@ -1,0 +1,23 @@
+// v3.6.0: seller trust signals on paywalls
+import worker from "../worker.js";
+const BASEUSDC="0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+const TOK=[{assetId:"usdc-base",blockchain:"base",symbol:"USDC",decimals:6,price:1,contractAddress:BASEUSDC}];
+globalThis.fetch=async(u,o={})=>{u=String(u); if(u.endsWith("/v0/tokens"))return new Response(JSON.stringify(TOK)); return new Response("{}")};
+const store=new Map(); const kv={get:async k=>store.get(k)??null,put:async(k,v)=>{store.set(k,v)},list:async()=>({keys:[]}),delete:async k=>store.delete(k)};
+const env={FEE_RECIPIENT:"swap_ripper.near",FEE_BPS:"20",STATS:kv}; const B="https://x.dev", ctx={waitUntil(){}};
+let fails=0; const ck=(n,ok,x="")=>{console.log((ok?"PASS ":"FAIL ")+n,ok?"":x); if(!ok)fails++;};
+const call=async(name,args)=>{const r=await worker.fetch(new Request(B+"/mcp",{method:"POST",headers:{"content-type":"application/json",accept:"application/json, text/event-stream"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}})}),env,ctx);const t=await r.text();return JSON.parse(t.match(/\{.*\}/s)[0]).result;};
+let r=await call("create_paywall",{upstream_url:"https://api.example.com/v1",name:"Weather API",description:"forecasts",price_per_pack:"2",calls_per_pack:1000,token:"USDC",chain:"base",recipient:"0x1111111111111111111111111111111111111111",listed:true});
+const id=r.structuredContent && r.structuredContent.paywall_id; ck("paywall created", !!id, JSON.stringify(r).slice(0,300));
+r=await call("find_paywalls",{query:"weather"}); let t=r.structuredContent.paywalls[0].seller_trust;
+ck("directory shows new seller", t && t.level==="new" && t.live_days===0 && /New seller/.test(t.summary), JSON.stringify(t));
+r=await call("buy_access",{paywall_id:id}); const s=r.structuredContent;
+ck("buy_access warns about new seller", s && s.seller_trust.level==="new" && /Heads up/.test(s.next_steps[0]), JSON.stringify(s||r).slice(0,300));
+let g=await worker.fetch(new Request(`${B}/g/${id}/forecast`),env,ctx); let gj=await g.json();
+ck("402 includes trust", g.status===402 && gj.seller_trust && gj.seller_trust.level==="new", JSON.stringify(gj).slice(0,200));
+const pw=JSON.parse(store.get(`pw:${id}`)); pw.created_at=new Date(Date.now()-30*864e5).toISOString(); store.set(`pw:${id}`,JSON.stringify(pw));
+store.set(`pwstats:${id}`,JSON.stringify({packs:12,calls_sold:12000,calls_served:8400,revenue:24}));
+r=await call("find_paywalls",{query:"weather"}); t=r.structuredContent.paywalls[0].seller_trust;
+ck("established seller recognised", t.level==="established" && t.live_days===30 && t.packs_sold===12, JSON.stringify(t));
+g=await worker.fetch(new Request(`${B}/g/${id}/_info`),env,ctx); gj=await g.json(); ck("_info includes trust", gj.seller_trust && gj.seller_trust.level==="established");
+console.log(fails?fails+" FAILED":"ALL v3.6.0 trust PASSED");
