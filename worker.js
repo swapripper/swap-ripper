@@ -113,6 +113,10 @@ function cfg(env) {
     receiptSecret: String(env.RECEIPT_SECRET || env.ONECLICK_JWT || "swap-ripper"),
     // Operator blocklist: paywall ids, invoice ids or wallet addresses, comma/space separated (Cloudflare variable BLOCKLIST).
     block: new Set(String(env.BLOCKLIST || "").split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean)),
+    // Exposure checker extras: where tips go, and optional affiliate links (Cloudflare variables).
+    tipTo: String(env.TIP_TO || "swap_ripper.near").trim(),
+    ledgerUrl: /^https:\/\/[^\s"'<>]+$/.test(String(env.LEDGER_URL || "")) ? String(env.LEDGER_URL) : "",
+    trezorUrl: /^https:\/\/[^\s"'<>]+$/.test(String(env.TREZOR_URL || "")) ? String(env.TREZOR_URL) : "",
     origin: "",
   };
 }
@@ -2747,7 +2751,11 @@ async function exposureCheck(c, raw) {
     networks_unavailable: incomplete ? r.failed : undefined, incomplete: incomplete || undefined,
     checked_at: new Date().toISOString(), note: "Read-only. Swap Ripper does not store addresses you check." };
 }
-function exposurePage(origin) {
+function exposurePage(origin, c = {}) {
+  const hx = (x) => String(x).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  const tipLink = "/pay?" + new URLSearchParams({ to: c.tipTo || "swap_ripper.near", token: "USDC", chain: "near", label: "Tip for the key exposure check" });
+  const affiliate = !!(c.ledgerUrl || c.trezorUrl);
+  const ledger = c.ledgerUrl || "https://www.ledger.com", trezor = c.trezorUrl || "https://trezor.io";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Is your crypto's public key exposed? · Free checker</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <meta name="description" content="Free, read-only check: has your Bitcoin or Ethereum address revealed its public key? Plain-English results and what to do. No sign-up, nothing stored.">
@@ -2777,7 +2785,10 @@ input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(-
 .lock{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;display:grid;place-items:center;min-height:300px}
 .lock svg{width:100%;max-width:240px;height:auto}.shackle{transition:transform .5s ease}.open .shackle{transform:translateY(-18px) rotate(-12deg);transform-origin:70% 100%}
 .cap{font-size:14px;color:var(--soft);text-align:center;margin:12px 0 0}
-.band{padding:40px 0;border-top:1px solid var(--line)}.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.band{padding:40px 0;border-top:1px solid var(--line)}
+.hw{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;margin-top:20px;padding:18px 20px;border-radius:16px;background:var(--card);border:1px solid var(--line)}.hw h3{margin:0 0 4px}.hw p{margin:0;color:var(--soft);max-width:60ch}
+.hwl{display:flex;gap:10px}.hwb,.tipb{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:12px;font-weight:600;text-decoration:none;border:1px solid var(--line);background:var(--bg)}
+.tip .wrap{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between}.tipb{background:var(--brand);color:#fff;border:0}.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
 .cols p{color:var(--soft);margin:0}details{border:1px solid var(--line);border-radius:12px;padding:4px 16px;margin-top:10px;background:var(--card)}summary{cursor:pointer;padding:10px 0;font-weight:600}details p{color:var(--soft);margin:0 0 12px}
 footer{padding:28px 0 40px;font-size:13px;color:var(--soft);border-top:1px solid var(--line)}
 @media(max-width:760px){.tool{grid-template-columns:1fr}.lock{min-height:220px}.cols{grid-template-columns:1fr}}
@@ -2816,6 +2827,20 @@ footer{padding:28px 0 40px;font-size:13px;color:var(--soft);border-top:1px solid
 <details><summary>Do you store the addresses I check?</summary><p>No. The lookup is read-only: Swap Ripper asks the public mempool.space service (Bitcoin) or public blockchain nodes (Ethereum, Base, Arbitrum, Optimism, Polygon, BNB Chain) about the address and shows you the answer. We only count how many checks happen.</p></details>
 <details><summary>Which addresses does it understand?</summary><p>Bitcoin addresses starting with bc1q, bc1p, 1 or 3, and Ethereum-style addresses starting with 0x (one key controls the same 0x address on every EVM network, so we check six of them).</p></details>
 </div></section>
+<section class="band" id="fix"><div class="wrap">
+<h2>How to move to a fresh address, step by step</h2>
+<p class="lede" style="font-size:16px">The fix happens inside your own wallet, for free apart from the normal network fee. Nobody needs your seed phrase to help you, and anyone who asks for it is a scammer. Send a small test amount first, then the rest.</p>
+<details><summary>Ledger (Ledger Live)</summary><p><b>Bitcoin:</b> open your Bitcoin account and press Receive. Ledger Live shows a new, unused address each time. Verify it on your Ledger's screen, then go back, press Send, paste that address and send your balance (use Max).<br><b>Ethereum:</b> a new address is a new account. Press Add account, choose Ethereum, then send each token to it, sending ETH last so you have gas for the others.</p></details>
+<details><summary>Trezor (Trezor Suite)</summary><p><b>Bitcoin:</b> in your Bitcoin account press Receive, then Show address. Confirm it on your Trezor, copy it, and use Send to move your balance there.<br><b>Ethereum:</b> add a new Ethereum account with the plus button, then send each token to it, ETH last.</p></details>
+<details><summary>MetaMask</summary><p>Open the account menu and add a new account (it comes from the same seed phrase, so your backup still covers it). Copy its address, then send each token from your old account to the new one. Send ETH last, keeping enough in the old account for the gas fees until the end. NFTs need to be sent one by one.</p></details>
+<details><summary>Coinbase Wallet and other mobile wallets</summary><p>Look for an option to add or create a new address or account in the wallet's settings. Copy the new address, then send each token from the old address to it, sending the network's own coin (like ETH) last so you can pay the fees. Note: this is the self-custody Coinbase Wallet app. Coins held on the Coinbase exchange are managed by Coinbase, not by a key you control.</p></details>
+<details><summary>Sparrow or Electrum (Bitcoin desktop)</summary><p><b>Sparrow:</b> the Receive tab shows your next unused address. Copy it, then on the Send tab paste it and send your full balance (use Max).<br><b>Electrum:</b> on the Receive tab create a new request to get an unused address, then send your balance to it from the Send tab ("Max").</p></details>
+<details><summary>After you move: keep it hidden</summary><p>Don't send from the new address until you need to. Bitcoin wallets that send your change to a new address each time do this automatically. For Ethereum, keep savings in an account you only receive into, and use a different account for everyday spending.</p></details>
+<div class="hw"><div><h3>Keeping serious savings in crypto?</h3><p>A hardware wallet keeps your keys on a device that never touches the internet, which protects you against far more common risks today, like malware and phishing.</p></div>
+<div class="hwl"><a class="hwb" href="${hx(ledger)}" rel="noopener${affiliate ? " sponsored" : ""}" target="_blank">Ledger</a><a class="hwb" href="${hx(trezor)}" rel="noopener${affiliate ? " sponsored" : ""}" target="_blank">Trezor</a></div>
+${affiliate ? '<p class="hint" style="flex-basis:100%">We may earn a commission if you buy through these links, at no extra cost to you. It helps keep this tool free.</p>' : ""}</div>
+</div></section>
+<section class="band tip"><div class="wrap"><div><h2>Found this useful?</h2><p class="lede" style="font-size:16px;margin:0">This tool is free, with no ads and no sign-up. If it helped, you can leave a tip in any coin you hold. It arrives as USDC, through Swap Ripper.</p></div><a class="tipb" href="${hx(tipLink)}">Leave a tip in any coin</a></div></section>
 <footer><div class="wrap">Free, read-only, no sign-up. Results come from public blockchain data and are for information only, not financial or security advice. Made by <a href="/">Swap Ripper</a>, payments for AI agents in any coin. <a href="/terms">Terms</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a></div></footer>
 <script>
 {
@@ -2833,6 +2858,7 @@ async function run(v){
     if(!r.ok||j.error)throw new Error(j.error||"Something went wrong. Try again.");
     const bal=(j.balances||[]).map((b)=>esc(b.amount)+" "+esc(b.symbol)+(j.chain==="Bitcoin"?"":" on "+esc(b.network))).join(", ");
     show(j.status,'<p class="verdict">'+esc(j.headline)+'</p><p>'+esc(j.summary)+'</p><p>'+esc(j.why)+'</p><ul>'+(j.advice||[]).map((a)=>"<li>"+esc(a)+"</li>").join("")+'</ul>'+
+      (j.status==="exposed"||j.status==="exposed_empty"?'<p><a href="#fix"><b>Show me how to move to a fresh address</b></a></p>':'')+
       '<p class="bal">Balance: '+(bal||"none")+(j.activity?" · "+esc(j.activity):"")+(j.networks_unavailable?" · couldn\\u2019t reach: "+esc(j.networks_unavailable.join(", ")):"")+'</p><p class="meta">'+esc(j.address_type)+" · "+esc(j.address)+'</p>');
     paint(j.status,j.headline);
   }catch(e){show("err",'<p class="verdict">Couldn\\u2019t check that</p><p>'+esc(e.message)+'</p>');paint("err","Try again");}
@@ -6699,7 +6725,7 @@ export default {
       }
       if (path.startsWith("/api")) return await handleRest(request, url, c);
       if (path === "/openapi.json") { track(c, "view:openapi"); return json(openapi(origin)); }
-      if (path === "/exposure" || path === "/check") { track(c, "view:exposure"); return text(exposurePage(origin), "text/html"); }
+      if (path === "/exposure" || path === "/check") { track(c, "view:exposure"); return text(exposurePage(origin, c), "text/html"); }
       if (path === "/.well-known/security.txt" || path === "/security.txt") return text(securityTxt(origin));
       if (path === "/llms.txt") { track(c, "view:llms"); return text(llmsTxt(origin, c)); }
       if (path === "/stats") return json(await usageStats(c, Math.min(Number(url.searchParams.get("days")) || 14, 60)));
