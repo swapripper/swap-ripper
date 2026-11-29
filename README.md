@@ -30,6 +30,14 @@
   <br><sub>Test-mode demo: the whole flow, with no wallet and no real money. Add <code>test: true</code> to try it yourself.</sub>
 </p>
 
+## Is it safe?
+
+- **Swap Ripper never holds your money.** Each payment gets a one-time deposit address on NEAR Intents or Relay and goes straight to the recipient.
+- **Failed payments are refunded** by the network to your refund address.
+- **Limits you control:** per-payment and daily caps, allowed recipients, and approval above an amount you choose. Every payment is capped at $1,000 while the service is new.
+- **Sanctions screening** on every address, and **signed receipts** you can verify.
+- **Open source (MIT).** Found a security issue? See [SECURITY.md](SECURITY.md).
+
 ## Try it free in 10 seconds
 
 Every tool has a **test mode**: add `test: true` and your agent runs a complete payment (quote, wallet link, status, signed receipt) with no wallet and no money. Then drop `test: true` when you're ready for real.

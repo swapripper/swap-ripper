@@ -2627,6 +2627,17 @@ async function createPaymentLink(c, a) {
   };
 }
 
+// RFC 9116 security contact file.
+function securityTxt(origin) {
+  const exp = new Date(Date.now() + 300 * 86400e3).toISOString().slice(0, 10) + "T00:00:00Z";
+  return "Contact: https://github.com/swapripper/swap-ripper/security/advisories/new\n" +
+    "Contact: https://github.com/swapripper/swap-ripper/issues\n" +
+    "Expires: " + exp + "\n" +
+    "Policy: https://github.com/swapripper/swap-ripper/blob/main/SECURITY.md\n" +
+    "Preferred-Languages: en\n" +
+    "Canonical: " + origin + "/.well-known/security.txt\n";
+}
+
 // One-click install links for MCP clients that support them (Cursor, VS Code).
 function installLinks(origin) {
   const url = origin + "/mcp";
@@ -3584,7 +3595,7 @@ h2.sec{font:700 clamp(28px,3.4vw,40px)/1.1 "Bricolage Grotesque",sans-serif;lett
 .tab[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:#fff}
 pre{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px;overflow:auto;margin:0;line-height:1.55}
 details{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:4px 18px;margin-top:14px}
-summary{cursor:pointer;padding:12px 0;font-weight:600}
+summary{cursor:pointer;padding:12px 0;font-weight:600}details p{padding:0 0 14px;color:var(--soft);line-height:1.6;max-width:72ch}
 table{width:100%;border-collapse:collapse;font-size:15px;margin-bottom:12px}td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}td:first-child{white-space:nowrap;width:1%}
 footer{padding:40px 0 60px;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
 footer a{color:var(--soft)}
@@ -3689,6 +3700,18 @@ footer a{color:var(--soft)}
 <p class="small">Agents can share it too: the connection instructions tell them how. Check your earnings any time at <code>/api/referrals?referrer=yourname.near</code>.</p>
 </div></section>
 
+<section id="faq"><div class="wrap">
+<h2 class="sec">Questions people ask first</h2>
+<details><summary>Who holds the money?</summary><p>Nobody at Swap Ripper. Each payment gets a one-time deposit address on the NEAR Intents or Relay network, and the funds go straight from the payer to the recipient. Swap Ripper never has custody, so it can't freeze, lose or spend your money.</p></details>
+<details><summary>What happens if a payment fails?</summary><p>If a payment can't complete (for example the price moved too far, or the deposit arrived after the deadline), the network sends the funds back to the refund address you gave. The one thing nobody can undo is crypto sent to a wrong address, so Swap Ripper checks addresses, warns on payment links someone else made, and asks your agent for a refund address.</p></details>
+<details><summary>Can my agent overspend?</summary><p>Not if you set limits. A spending policy caps each payment and each day, can restrict who your agent pays, and can require your approval above an amount you pick. Every payment is also capped at $${MAX_USD.toLocaleString("en-US")} while the service is new. <a href="/limits">Set limits</a>.</p></details>
+<details><summary>What does it cost?</summary><p>A ${fee}% service fee, already included in every quote, plus the normal network fees. There's no account, subscription or API key. Test mode is free.</p></details>
+<details><summary>How can I try it without risking anything?</summary><p>Add <code>test: true</code> to any call. Your agent runs a complete payment, with quote, wallet link, status and signed receipt, and no money moves.</p></details>
+<details><summary>Who runs Swap Ripper?</summary><p>An independent developer. The code is open source (MIT) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>, so anyone can read exactly what it does with a request. It runs on Cloudflare and settles through the NEAR Intents and Relay networks.</p></details>
+<details><summary>What do you store about me?</summary><p>Daily counts of how the service is used and the names of apps that connect. No IP addresses. Invoices, spending limits and paywalls are stored only so they work. See the <a href="/terms">Terms</a> for details.</p></details>
+<details><summary>How do I report a problem?</summary><p>Open an issue on <a href="https://github.com/swapripper/swap-ripper/issues">GitHub</a>. Found a security problem? Please report it privately through <a href="https://github.com/swapripper/swap-ripper/security">GitHub security reporting</a> instead of a public issue; see <a href="/.well-known/security.txt">security.txt</a>.</p></details>
+</div></section>
+
 <section id="connect"><div class="wrap">
 <h2 class="sec">Connect in under a minute</h2>
 <p class="sec-lede">Standard remote MCP over Streamable HTTP, no authentication. Agents without MCP can use the REST API or read <a href="/llms.txt">llms.txt</a>.</p>
@@ -3700,7 +3723,7 @@ footer a{color:var(--soft)}
 <details><summary>REST endpoints and docs</summary><ul class="small"><li>OpenAPI spec: <a href="/openapi.json">/openapi.json</a></li><li>Agent card: <a href="/.well-known/agent.json">/.well-known/agent.json</a></li><li>Official MCP Registry: <a href="https://registry.modelcontextprotocol.io/v0/servers?search=swap-ripper">io.github.swapripper/swap-ripper</a></li></ul></details>
 </div></section>
 
-<footer><div class="wrap">Swap Ripper runs on the NEAR Intents and Relay solver networks. Open source (MIT) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>. Not available in sanctioned jurisdictions; crypto sent to a wrong address can't be recovered. Max $1,000 per payment. <a href="/terms">Terms of Service</a>.</div></footer>
+<footer><div class="wrap">Swap Ripper runs on the NEAR Intents and Relay solver networks. Open source (MIT) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>. Not available in sanctioned jurisdictions; crypto sent to a wrong address can't be recovered. Max $1,000 per payment. <a href="/terms">Terms of Service</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a> · <a href="/.well-known/security.txt">Security</a>.</div></footer>
 
 <script>
 const O=${JSON.stringify(origin)};
@@ -6445,6 +6468,7 @@ export default {
       if (path === "/mcp" || (path === "/" && request.method === "POST")) return await handleMcp(request, c);
       if (path.startsWith("/api")) return await handleRest(request, url, c);
       if (path === "/openapi.json") { track(c, "view:openapi"); return json(openapi(origin)); }
+      if (path === "/.well-known/security.txt" || path === "/security.txt") return text(securityTxt(origin));
       if (path === "/llms.txt") { track(c, "view:llms"); return text(llmsTxt(origin, c)); }
       if (path === "/stats") return json(await usageStats(c, Math.min(Number(url.searchParams.get("days")) || 14, 60)));
       if (path === "/.well-known/mcp.json" || path === "/.well-known/mcp") {
