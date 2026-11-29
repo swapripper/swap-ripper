@@ -2627,6 +2627,214 @@ async function createPaymentLink(c, a) {
   };
 }
 
+// ------------------------------------------------------------------ key exposure checker
+// Tells a holder whether an address's PUBLIC key is already visible on-chain. Read-only:
+// nothing is stored, and a seed phrase or private key is refused before it leaves the page.
+const EVM_RPC = [
+  ["Ethereum", "https://ethereum-rpc.publicnode.com", "ETH"],
+  ["Base", "https://base-rpc.publicnode.com", "ETH"],
+  ["Arbitrum", "https://arbitrum-one-rpc.publicnode.com", "ETH"],
+  ["Optimism", "https://optimism-rpc.publicnode.com", "ETH"],
+  ["Polygon", "https://polygon-bor-rpc.publicnode.com", "POL"],
+  ["BNB Chain", "https://bsc-rpc.publicnode.com", "BNB"],
+];
+const fmtBig = (big, dec) => {
+  const s = big.toString().padStart(dec + 1, "0"), i = s.slice(0, -dec), f = s.slice(-dec).replace(/0+$/, "").slice(0, 6);
+  return f ? `${i}.${f}` : i;
+};
+async function timedFetch(url, opts = {}, ms = 7000) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, { ...opts, signal: ac.signal }); } finally { clearTimeout(t); }
+}
+function classifyAddress(raw) {
+  const a = String(raw || "").trim();
+  if (/^0x[0-9a-fA-F]{40}$/.test(a)) return { chain: "evm", address: a.toLowerCase(), type: "Ethereum-style account" };
+  const l = a.toLowerCase();
+  if (/^bc1p[02-9ac-hj-np-z]{58}$/.test(l)) return { chain: "btc", address: l, type: "Taproot (bc1p)", taproot: true };
+  if (/^bc1q[02-9ac-hj-np-z]{38}$/.test(l)) return { chain: "btc", address: l, type: "Native SegWit (bc1q)" };
+  if (/^bc1q[02-9ac-hj-np-z]{58}$/.test(l)) return { chain: "btc", address: l, type: "SegWit script (bc1q, long)", script: true };
+  if (/^1[1-9A-HJ-NP-Za-km-z]{25,33}$/.test(a)) return { chain: "btc", address: a, type: "Legacy (1...)" };
+  if (/^3[1-9A-HJ-NP-Za-km-z]{25,33}$/.test(a)) return { chain: "btc", address: a, type: "Script / wrapped SegWit (3...)", script: true };
+  return null;
+}
+function looksSecret(raw) {
+  const s = String(raw || "").trim(), words = s.split(/\s+/);
+  if (words.length >= 12 && words.every((w) => /^[a-z]{3,8}$/i.test(w))) return "seed phrase";
+  if (/^(0x)?[0-9a-fA-F]{64}$/.test(s) || /^[5KL][1-9A-HJ-NP-Za-km-z]{50,51}$/.test(s) || /^xprv/i.test(s)) return "private key";
+  return null;
+}
+async function checkBtc(k) {
+  const r = await timedFetch(`https://mempool.space/api/address/${encodeURIComponent(k.address)}`);
+  if (r.status === 400) throw new UserError("That doesn't look like a valid Bitcoin address. Check it and try again.");
+  if (!r.ok) throw new Error("bitcoin lookup failed");
+  const j = await r.json(), cs = j.chain_stats || {}, ms = j.mempool_stats || {};
+  const funded = (cs.funded_txo_sum || 0) + (ms.funded_txo_sum || 0), spentSum = (cs.spent_txo_sum || 0) + (ms.spent_txo_sum || 0);
+  const spends = (cs.spent_txo_count || 0) + (ms.spent_txo_count || 0), txs = (cs.tx_count || 0) + (ms.tx_count || 0);
+  const sats = BigInt(Math.max(0, funded - spentSum)), hasFunds = sats > 0n;
+  const balance = [{ network: "Bitcoin", amount: fmtBig(sats, 8), symbol: "BTC" }];
+  let status;
+  if (txs === 0) status = "unused";
+  else if (k.taproot) status = hasFunds ? "exposed" : "exposed_empty";
+  else if (spends > 0) status = hasFunds ? "exposed" : "exposed_empty";
+  else status = "safe";
+  const why = k.taproot ? "Taproot addresses are built from the public key itself, so the key is visible as soon as the address exists."
+    : spends > 0 ? `This address has sent bitcoin ${spends === 1 ? "once" : spends + " times"}. Sending reveals the public key${k.script ? " (and the spending script)" : ""}, and it stays public forever.`
+    : txs > 0 ? "This address has received bitcoin but never sent any, so only a scrambled fingerprint (hash) of the key is public, not the key itself." : "";
+  return { status, why, balance, activity: `${txs} transaction${txs === 1 ? "" : "s"}, ${spends} spend${spends === 1 ? "" : "s"}` };
+}
+async function checkEvm(k) {
+  const body = JSON.stringify([
+    { jsonrpc: "2.0", id: 1, method: "eth_getTransactionCount", params: [k.address, "latest"] },
+    { jsonrpc: "2.0", id: 2, method: "eth_getBalance", params: [k.address, "latest"] },
+    { jsonrpc: "2.0", id: 3, method: "eth_getCode", params: [k.address, "latest"] },
+  ]);
+  const rows = await Promise.all(EVM_RPC.map(async ([network, url, symbol]) => {
+    try {
+      const r = await timedFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body }, 6000);
+      const arr = await r.json(), by = Object.fromEntries((Array.isArray(arr) ? arr : []).map((x) => [x.id, x.result]));
+      if (by[1] === undefined || by[2] === undefined) throw new Error("bad reply");
+      const code = String(by[3] || "0x");
+      return { network, symbol, nonce: Number(BigInt(by[1])), wei: BigInt(by[2]), contract: code !== "0x" && !code.startsWith("0xef0100") };
+    } catch { return { network, failed: true }; }
+  }));
+  const ok = rows.filter((x) => !x.failed);
+  if (!ok.length) throw new Error("ethereum lookup failed");
+  const sent = ok.filter((x) => x.nonce > 0), funded = ok.filter((x) => x.wei > 0n);
+  const balance = funded.map((x) => ({ network: x.network, amount: fmtBig(x.wei, 18), symbol: x.symbol }));
+  const failed = rows.filter((x) => x.failed).map((x) => x.network);
+  if (ok.some((x) => x.contract)) return { status: "contract", balance, failed,
+    why: "This is a smart-contract account (for example a Safe or another smart wallet). It has no single public key of its own. Its safety depends on the keys of the people or devices that control it, so check their addresses instead." };
+  let status;
+  if (sent.length) status = funded.length ? "exposed" : "exposed_empty";
+  else status = funded.length ? "safe" : "unused";
+  const why = sent.length
+    ? `This account has sent transactions on ${sent.map((x) => x.network).join(", ")}. Every Ethereum-style transaction reveals the public key, and one key controls this address on every network.`
+    : "No transactions have been sent from this account on the networks checked, so its public key hasn't been revealed on-chain. Signing a message (for example \"Sign in with Ethereum\" on an app) can still show the key to that app.";
+  return { status, why, balance, failed, activity: ok.map((x) => `${x.network}: ${x.nonce} sent`).join(" · ") };
+}
+const EXPOSURE_TEXT = {
+  safe: ["Not exposed", "The public key behind this address has not been revealed. This is the safest state for coins you're holding long term."],
+  exposed: ["Public key exposed", "Anyone can see this address's public key, and it still holds funds. Nothing can break that key today, but if attacks on today's encryption ever arrive, exposed keys would be the first in line."],
+  exposed_empty: ["Exposed, but empty", "The public key is visible, but the address holds nothing right now. Avoid sending savings back to it."],
+  unused: ["Unused address", "This address has never been used on the networks checked, so there's nothing to expose."],
+  contract: ["Smart-contract wallet", "This account works differently: it has no single public key to expose."],
+};
+const EXPOSURE_ADVICE = {
+  safe: ["Keep it this way: don't send from this address until you need to move the coins.", "Most Bitcoin wallets send your change to a brand-new address automatically, which keeps the rest hidden."],
+  exposed: ["No emergency: there's no known way to break these keys today.", "When it's convenient, create a new receiving address in your wallet and move long-term savings there. Then don't send from it until you need to.", "Never type your seed phrase into any website to do this, including this one. Do it inside your own wallet."],
+  exposed_empty: ["Don't reuse this address for savings. Use a fresh address from your wallet for new deposits."],
+  unused: ["A fresh address is the best place for long-term savings. Keep using new receiving addresses from your wallet."],
+  contract: ["Check the addresses of the keys that sign for this wallet: those are what matter."],
+};
+async function exposureCheck(c, raw) {
+  if (looksSecret(raw)) throw new UserError("That looks like a secret, not an address. Never paste a seed phrase or private key into any website. Paste the address that starts with bc1, 1, 3 or 0x instead.");
+  const k = classifyAddress(raw);
+  if (!k) throw new UserError("Paste a Bitcoin address (starts with bc1, 1 or 3) or an Ethereum-style address (starts with 0x).");
+  const r = k.chain === "btc" ? await checkBtc(k) : await checkEvm(k);
+  const [headline, summary] = EXPOSURE_TEXT[r.status];
+  track(c, "exposure_checks");
+  return { address: k.address, chain: k.chain === "btc" ? "Bitcoin" : "Ethereum-style (EVM)", address_type: k.type, status: r.status, headline, summary,
+    why: r.why, advice: EXPOSURE_ADVICE[r.status], balances: r.balance, activity: r.activity || null,
+    networks_unavailable: r.failed && r.failed.length ? r.failed : undefined,
+    checked_at: new Date().toISOString(), note: "Read-only. Swap Ripper does not store addresses you check." };
+}
+function exposurePage(origin) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Is your crypto's public key exposed? · Free checker</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="description" content="Free, read-only check: has your Bitcoin or Ethereum address revealed its public key? Plain-English results and what to do. No sign-up, nothing stored.">
+<meta property="og:title" content="Is your crypto's public key exposed?"><meta property="og:description" content="Free, read-only checker for Bitcoin and Ethereum addresses. No sign-up, nothing stored.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE calm, factual, reassuring; IDEA a bank-vault inspection slip; PICTURE a lock whose shackle shows the verdict;
+   COLOUR night vault blue, steel, one signal colour per verdict; TYPE Space Grotesk heads, Inter body; LAYOUT tool first, explainer after */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f9,#0b1220);--card:light-dark(#fff,#121b2e);--ink:light-dark(#0e1626,#e8edf6);--soft:light-dark(#4b5870,#9fb0cc);--line:light-dark(#d8dfea,#24324d);--brand:#5b3df5;--ok:#0f9d6b;--warn:#d97706;--info:#2563eb}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}.wrap{max-width:1040px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding:18px 0;display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--soft)}header b{color:var(--ink)}
+h1{font:700 clamp(32px,5vw,48px)/1.05 "Space Grotesk",sans-serif;margin:18px 0 10px;text-wrap:balance}
+h2{font:700 24px/1.2 "Space Grotesk",sans-serif;margin:0 0 10px}
+.lede{color:var(--soft);font-size:18px;max-width:60ch;margin:0 0 22px}
+.tool{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:28px;align-items:start;padding-bottom:40px}
+form{display:flex;gap:10px;flex-wrap:wrap}input{flex:1 1 320px;font:16px "JetBrains Mono",ui-monospace,monospace;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{font:600 16px Inter,sans-serif;padding:14px 22px;border-radius:12px;border:0;background:var(--brand);color:#fff;cursor:pointer;min-height:48px}button:disabled{opacity:.6}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.hint{font-size:13px;color:var(--soft);margin:10px 0 0}.ex{background:none;border:1px solid var(--line);color:var(--ink);font:500 13px Inter,sans-serif;padding:6px 12px;min-height:34px;border-radius:999px;margin:10px 6px 0 0}
+.result{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;display:none}
+.result.show{display:block}.verdict{font:700 26px/1.15 "Space Grotesk",sans-serif;margin:0 0 6px}
+.k-safe .verdict,.k-unused .verdict{color:var(--ok)}.k-exposed .verdict{color:var(--warn)}.k-exposed_empty .verdict{color:var(--soft)}.k-contract .verdict{color:var(--info)}.k-err .verdict{color:var(--warn)}
+.meta{font-size:13px;color:var(--soft);font-family:"JetBrains Mono",monospace;overflow-wrap:anywhere}
+.result ul{padding-left:20px;margin:10px 0 0}.result li{margin:4px 0}.bal{font-size:14px;color:var(--soft);margin-top:10px}
+.lock{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;display:grid;place-items:center;min-height:300px}
+.lock svg{width:100%;max-width:240px;height:auto}.shackle{transition:transform .5s ease}.open .shackle{transform:translateY(-18px) rotate(-12deg);transform-origin:70% 100%}
+.cap{font-size:14px;color:var(--soft);text-align:center;margin:12px 0 0}
+.band{padding:40px 0;border-top:1px solid var(--line)}.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.cols p{color:var(--soft);margin:0}details{border:1px solid var(--line);border-radius:12px;padding:4px 16px;margin-top:10px;background:var(--card)}summary{cursor:pointer;padding:10px 0;font-weight:600}details p{color:var(--soft);margin:0 0 12px}
+footer{padding:28px 0 40px;font-size:13px;color:var(--soft);border-top:1px solid var(--line)}
+@media(max-width:760px){.tool{grid-template-columns:1fr}.lock{min-height:220px}.cols{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.shackle{transition:none}}
+</style></head><body>
+<div class="wrap">
+<header><span><b>Key exposure check</b> · a free tool from <a href="/">Swap Ripper</a></span><a href="#how">How it works</a></header>
+<section class="tool">
+<div>
+<h1>Is your crypto's public key exposed?</h1>
+<p class="lede">Paste a Bitcoin or Ethereum address. In a few seconds you'll see whether its public key is already visible to the world, and what, if anything, to do about it.</p>
+<form id="f" autocomplete="off"><label for="addr" class="hint" style="flex-basis:100%;margin:0">Address</label>
+<input id="addr" name="addr" spellcheck="false" placeholder="bc1q... or 0x..." aria-describedby="safe-note"><button id="go" type="submit">Check address</button></form>
+<p class="hint" id="safe-note"><b>Only an address.</b> Never paste a seed phrase or private key into any website, including this one. If you try, this page stops it before anything is sent.</p>
+<div><button class="ex" type="button" data-v="bc1qm34lsc65zpw79lxes69zkqmk6ee3ewf0j77s3h">Try a Bitcoin example</button><button class="ex" type="button" data-v="0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045">Try an Ethereum example</button></div>
+<div class="result" id="res" aria-live="polite"></div>
+</div>
+<div class="lock" id="lock" aria-hidden="true">
+<svg viewBox="0 0 200 220"><defs><linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7c8db0"/><stop offset="1" stop-color="#3b4a6b"/></linearGradient></defs>
+<path class="shackle" d="M60 100V68a40 40 0 0 1 80 0v32" fill="none" stroke="#9aa9c7" stroke-width="16" stroke-linecap="round"/>
+<rect x="30" y="96" width="140" height="110" rx="18" fill="url(#body)"/><rect x="30" y="96" width="140" height="10" rx="5" fill="#ffffff" opacity=".18"/>
+<circle id="dot" cx="100" cy="146" r="16" fill="#cbd5e1"/><rect x="94" y="152" width="12" height="28" rx="6" fill="#cbd5e1" id="slot"/></svg>
+<p class="cap" id="cap">Waiting for an address</p>
+</div>
+</section>
+</div>
+<section class="band" id="how"><div class="wrap">
+<h2>What this checks, in plain English</h2>
+<div class="cols">
+<div><h3>Two kinds of "key"</h3><p>Your <b>private key</b> (or seed phrase) is the secret that spends your coins. Never share it. Your <b>public key</b> is safe to share today, but it's the thing an attacker would have to break.</p></div>
+<div><h3>When it becomes visible</h3><p>Most Bitcoin addresses hide the public key behind a scrambled fingerprint until you <b>send</b> from them. Taproot (bc1p) addresses show it from the start. Ethereum-style accounts reveal it the first time they send anything.</p></div>
+<div><h3>Why people are asking now</h3><p>AI is speeding up research on the math behind encryption, and quantum computers keep improving. <b>Nothing protecting Bitcoin or Ethereum has been broken.</b> But if that ever changes, coins sitting behind a visible public key would be first in line.</p></div>
+</div>
+<details><summary>Is my money at risk today?</summary><p>No known attack can recover a private key from a public key today. This tool is about good habits and being ready, not about an emergency.</p></details>
+<details><summary>What should I do if my address is exposed?</summary><p>Nothing urgent. When convenient, make a new receiving address in your own wallet, move long-term savings there, and avoid sending from it until you need to. Bitcoin wallets that use a new change address each time already keep most of your coins hidden.</p></details>
+<details><summary>Do you store the addresses I check?</summary><p>No. The lookup is read-only: Swap Ripper asks the public mempool.space service (Bitcoin) or public blockchain nodes (Ethereum, Base, Arbitrum, Optimism, Polygon, BNB Chain) about the address and shows you the answer. We only count how many checks happen.</p></details>
+<details><summary>Which addresses does it understand?</summary><p>Bitcoin addresses starting with bc1q, bc1p, 1 or 3, and Ethereum-style addresses starting with 0x (one key controls the same 0x address on every EVM network, so we check six of them).</p></details>
+</div></section>
+<footer><div class="wrap">Free, read-only, no sign-up. Results come from public blockchain data and are for information only, not financial or security advice. Made by <a href="/">Swap Ripper</a>, payments for AI agents in any coin. <a href="/terms">Terms</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a></div></footer>
+<script>
+{
+const f=document.getElementById("f"),inp=document.getElementById("addr"),go=document.getElementById("go"),res=document.getElementById("res"),lock=document.getElementById("lock"),cap=document.getElementById("cap"),dot=document.getElementById("dot"),slot=document.getElementById("slot");
+const esc=(s)=>String(s??"").replace(/[&<>"']/g,(ch)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const secret=(s)=>{s=s.trim();const w=s.split(/\\s+/);if(w.length>=12&&w.every((x)=>/^[a-z]{3,8}$/i.test(x)))return true;return /^(0x)?[0-9a-fA-F]{64}$/.test(s)||/^[5KL][1-9A-HJ-NP-Za-km-z]{50,51}$/.test(s)||/^xprv/i.test(s);};
+const paint=(kind,label)=>{const col={safe:"#0f9d6b",unused:"#0f9d6b",exposed:"#d97706",exposed_empty:"#94a3b8",contract:"#2563eb",err:"#d97706"}[kind]||"#cbd5e1";dot.setAttribute("fill",col);slot.setAttribute("fill",col);lock.classList.toggle("open",kind==="exposed"||kind==="exposed_empty");cap.textContent=label;};
+const show=(cls,html)=>{res.className="result show k-"+cls;res.innerHTML=html;};
+async function run(v){
+  v=v.trim();if(!v)return;
+  if(secret(v)){inp.value="";show("err",'<p class="verdict">Stop: that looks like a secret</p><p>That looks like a seed phrase or private key. It was not sent anywhere and has been cleared. Never paste it into any website. Paste the address that starts with bc1, 1, 3 or 0x instead.</p>');paint("err","Nothing was sent");return;}
+  go.disabled=true;go.textContent="Checking…";paint("","Checking the blockchain…");
+  try{
+    const r=await fetch("/api/exposure?address="+encodeURIComponent(v));const j=await r.json();
+    if(!r.ok||j.error)throw new Error(j.error||"Something went wrong. Try again.");
+    const bal=(j.balances||[]).map((b)=>esc(b.amount)+" "+esc(b.symbol)+(j.chain==="Bitcoin"?"":" on "+esc(b.network))).join(", ");
+    show(j.status,'<p class="verdict">'+esc(j.headline)+'</p><p>'+esc(j.summary)+'</p><p>'+esc(j.why)+'</p><ul>'+(j.advice||[]).map((a)=>"<li>"+esc(a)+"</li>").join("")+'</ul>'+
+      '<p class="bal">Balance: '+(bal||"none")+(j.activity?" · "+esc(j.activity):"")+(j.networks_unavailable?" · couldn\\u2019t reach: "+esc(j.networks_unavailable.join(", ")):"")+'</p><p class="meta">'+esc(j.address_type)+" · "+esc(j.address)+'</p>');
+    paint(j.status,j.headline);
+  }catch(e){show("err",'<p class="verdict">Couldn\\u2019t check that</p><p>'+esc(e.message)+'</p>');paint("err","Try again");}
+  finally{go.disabled=false;go.textContent="Check address";}
+}
+f.addEventListener("submit",(e)=>{e.preventDefault();run(inp.value);});
+document.querySelectorAll(".ex").forEach((b)=>b.addEventListener("click",()=>{inp.value=b.dataset.v;run(b.dataset.v);}));
+}
+</script></body></html>`;
+}
+
 // RFC 9116 security contact file.
 function securityTxt(origin) {
   const exp = new Date(Date.now() + 300 * 86400e3).toISOString().slice(0, 10) + "T00:00:00Z";
@@ -3723,7 +3931,7 @@ footer a{color:var(--soft)}
 <details><summary>REST endpoints and docs</summary><ul class="small"><li>OpenAPI spec: <a href="/openapi.json">/openapi.json</a></li><li>Agent card: <a href="/.well-known/agent.json">/.well-known/agent.json</a></li><li>Official MCP Registry: <a href="https://registry.modelcontextprotocol.io/v0/servers?search=swap-ripper">io.github.swapripper/swap-ripper</a></li></ul></details>
 </div></section>
 
-<footer><div class="wrap">Swap Ripper runs on the NEAR Intents and Relay solver networks. Open source (MIT) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>. Not available in sanctioned jurisdictions; crypto sent to a wrong address can't be recovered. Max $1,000 per payment. <a href="/terms">Terms of Service</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a> · <a href="/.well-known/security.txt">Security</a>.</div></footer>
+<footer><div class="wrap">Swap Ripper runs on the NEAR Intents and Relay solver networks. Open source (MIT) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>. Not available in sanctioned jurisdictions; crypto sent to a wrong address can't be recovered. Max $1,000 per payment. <a href="/terms">Terms of Service</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a> · <a href="/.well-known/security.txt">Security</a> · Free tool: <a href="/exposure">Is your crypto's public key exposed?</a></div></footer>
 
 <script>
 const O=${JSON.stringify(origin)};
@@ -6466,8 +6674,23 @@ export default {
       if (path === "/mcp/full") { c.full = true; return await handleMcp(request, c); }
       if (path === "/mcp/lite") return await handleMcp(request, c);
       if (path === "/mcp" || (path === "/" && request.method === "POST")) return await handleMcp(request, c);
+      if (path === "/api/exposure") {
+        const q = url.searchParams.get("address") || "";
+        const cache = typeof caches !== "undefined" ? caches.default : null;
+        const key = new Request(origin + "/api/exposure?address=" + encodeURIComponent(q.trim().toLowerCase().startsWith("0x") ? q.trim().toLowerCase() : q.trim()));
+        if (cache && !looksSecret(q)) { try { const hit = await cache.match(key); if (hit) return hit; } catch {} }
+        try {
+          const out = await exposureCheck(c, q);
+          const res = json(out, 200, { "Cache-Control": "public, max-age=60" });
+          if (cache) { try { const p = cache.put(key, res.clone()); if (ctx && ctx.waitUntil) ctx.waitUntil(p); } catch {} }
+          return res;
+        } catch (e) {
+          return json({ error: e instanceof UserError ? e.message : "The blockchain lookup didn't answer. Please try again in a moment." }, e instanceof UserError ? 400 : 502);
+        }
+      }
       if (path.startsWith("/api")) return await handleRest(request, url, c);
       if (path === "/openapi.json") { track(c, "view:openapi"); return json(openapi(origin)); }
+      if (path === "/exposure" || path === "/check") { track(c, "view:exposure"); return text(exposurePage(origin), "text/html"); }
       if (path === "/.well-known/security.txt" || path === "/security.txt") return text(securityTxt(origin));
       if (path === "/llms.txt") { track(c, "view:llms"); return text(llmsTxt(origin, c)); }
       if (path === "/stats") return json(await usageStats(c, Math.min(Number(url.searchParams.get("days")) || 14, 60)));
