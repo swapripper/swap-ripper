@@ -2630,13 +2630,14 @@ async function createPaymentLink(c, a) {
 // ------------------------------------------------------------------ key exposure checker
 // Tells a holder whether an address's PUBLIC key is already visible on-chain. Read-only:
 // nothing is stored, and a seed phrase or private key is refused before it leaves the page.
+// Each network has backups: public nodes sometimes refuse or time out from cloud servers.
 const EVM_RPC = [
-  ["Ethereum", "https://ethereum-rpc.publicnode.com", "ETH"],
-  ["Base", "https://base-rpc.publicnode.com", "ETH"],
-  ["Arbitrum", "https://arbitrum-one-rpc.publicnode.com", "ETH"],
-  ["Optimism", "https://optimism-rpc.publicnode.com", "ETH"],
-  ["Polygon", "https://polygon-bor-rpc.publicnode.com", "POL"],
-  ["BNB Chain", "https://bsc-rpc.publicnode.com", "BNB"],
+  ["Ethereum", ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org", "https://1rpc.io/eth"], "ETH"],
+  ["Base", ["https://mainnet.base.org", "https://base-rpc.publicnode.com", "https://base.drpc.org"], "ETH"],
+  ["Arbitrum", ["https://arbitrum-one-rpc.publicnode.com", "https://arb1.arbitrum.io/rpc", "https://arbitrum.drpc.org"], "ETH"],
+  ["Optimism", ["https://optimism-rpc.publicnode.com", "https://mainnet.optimism.io", "https://optimism.drpc.org"], "ETH"],
+  ["Polygon", ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org", "https://1rpc.io/matic"], "POL"],
+  ["BNB Chain", ["https://bsc-dataseed.bnbchain.org", "https://bsc-rpc.publicnode.com", "https://bsc.drpc.org"], "BNB"],
 ];
 const fmtBig = (big, dec) => {
   const s = big.toString().padStart(dec + 1, "0"), i = s.slice(0, -dec), f = s.slice(-dec).replace(/0+$/, "").slice(0, 6);
@@ -2679,7 +2680,7 @@ async function checkBtc(k) {
   else status = "safe";
   const why = k.taproot ? "Taproot addresses are built from the public key itself, so the key is visible as soon as the address exists."
     : spends > 0 ? `This address has sent bitcoin ${spends === 1 ? "once" : spends + " times"}. Sending reveals the public key${k.script ? " (and the spending script)" : ""}, and it stays public forever.`
-    : txs > 0 ? "This address has received bitcoin but never sent any, so only a scrambled fingerprint (hash) of the key is public, not the key itself." : "";
+    : txs > 0 ? "This address has received bitcoin but never sent any, so only a scrambled fingerprint (hash) of the key is public, not the key itself. One exception: if you ever signed a message with this address, or the same key was used in another way (very old coins mined in 2009 to 2010 often were), the key may already be public." : "";
   return { status, why, balance, activity: `${txs} transaction${txs === 1 ? "" : "s"}, ${spends} spend${spends === 1 ? "" : "s"}` };
 }
 async function checkEvm(k) {
@@ -2688,14 +2689,17 @@ async function checkEvm(k) {
     { jsonrpc: "2.0", id: 2, method: "eth_getBalance", params: [k.address, "latest"] },
     { jsonrpc: "2.0", id: 3, method: "eth_getCode", params: [k.address, "latest"] },
   ]);
-  const rows = await Promise.all(EVM_RPC.map(async ([network, url, symbol]) => {
-    try {
-      const r = await timedFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body }, 6000);
-      const arr = await r.json(), by = Object.fromEntries((Array.isArray(arr) ? arr : []).map((x) => [x.id, x.result]));
-      if (by[1] === undefined || by[2] === undefined) throw new Error("bad reply");
-      const code = String(by[3] || "0x");
-      return { network, symbol, nonce: Number(BigInt(by[1])), wei: BigInt(by[2]), contract: code !== "0x" && !code.startsWith("0xef0100") };
-    } catch { return { network, failed: true }; }
+  const rows = await Promise.all(EVM_RPC.map(async ([network, urls, symbol]) => {
+    for (const url of urls) {
+      try {
+        const r = await timedFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body }, 4000);
+        const arr = await r.json(), by = Object.fromEntries((Array.isArray(arr) ? arr : []).map((x) => [x.id, x.result]));
+        if (typeof by[1] !== "string" || typeof by[2] !== "string") throw new Error("bad reply");
+        const code = String(by[3] || "0x");
+        return { network, symbol, nonce: Number(BigInt(by[1])), wei: BigInt(by[2]), contract: code !== "0x" && !code.startsWith("0xef0100") };
+      } catch {}
+    }
+    return { network, failed: true };
   }));
   const ok = rows.filter((x) => !x.failed);
   if (!ok.length) throw new Error("ethereum lookup failed");
@@ -2731,11 +2735,16 @@ async function exposureCheck(c, raw) {
   const k = classifyAddress(raw);
   if (!k) throw new UserError("Paste a Bitcoin address (starts with bc1, 1 or 3) or an Ethereum-style address (starts with 0x).");
   const r = k.chain === "btc" ? await checkBtc(k) : await checkEvm(k);
-  const [headline, summary] = EXPOSURE_TEXT[r.status];
+  let [headline, summary] = EXPOSURE_TEXT[r.status];
+  const incomplete = !!(r.failed && r.failed.length);
+  if (incomplete && r.status !== "exposed" && r.status !== "exposed_empty") {
+    headline += " (incomplete)";
+    summary = `We couldn't reach ${r.failed.join(", ")} just now, so this answer may be missing something. Try again in a minute. ` + summary;
+  }
   track(c, "exposure_checks");
   return { address: k.address, chain: k.chain === "btc" ? "Bitcoin" : "Ethereum-style (EVM)", address_type: k.type, status: r.status, headline, summary,
     why: r.why, advice: EXPOSURE_ADVICE[r.status], balances: r.balance, activity: r.activity || null,
-    networks_unavailable: r.failed && r.failed.length ? r.failed : undefined,
+    networks_unavailable: incomplete ? r.failed : undefined, incomplete: incomplete || undefined,
     checked_at: new Date().toISOString(), note: "Read-only. Swap Ripper does not store addresses you check." };
 }
 function exposurePage(origin) {
@@ -6681,8 +6690,8 @@ export default {
         if (cache && !looksSecret(q)) { try { const hit = await cache.match(key); if (hit) return hit; } catch {} }
         try {
           const out = await exposureCheck(c, q);
-          const res = json(out, 200, { "Cache-Control": "public, max-age=60" });
-          if (cache) { try { const p = cache.put(key, res.clone()); if (ctx && ctx.waitUntil) ctx.waitUntil(p); } catch {} }
+          const res = json(out, 200, { "Cache-Control": out.incomplete ? "no-store" : "public, max-age=60" });
+          if (cache && !out.incomplete) { try { const p = cache.put(key, res.clone()); if (ctx && ctx.waitUntil) ctx.waitUntil(p); } catch {} }
           return res;
         } catch (e) {
           return json({ error: e instanceof UserError ? e.message : "The blockchain lookup didn't answer. Please try again in a moment." }, e instanceof UserError ? 400 : 502);
