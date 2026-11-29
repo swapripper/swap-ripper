@@ -35,7 +35,7 @@
 - **Swap Ripper never holds your money.** Each payment gets a one-time deposit address on NEAR Intents or Relay and goes straight to the recipient.
 - **Failed payments are refunded** by the network to your refund address.
 - **Limits you control:** per-payment and daily caps, allowed recipients, and approval above an amount you choose. Every payment is capped at $1,000 while the service is new.
-- **Sanctions screening** on every address, and **signed receipts** you can verify.
+- **Sanctions screening** on every address, and **signed receipts** you can verify. Ask `get_receipt` for `quantum_safe: true` and the receipt also carries a **post-quantum ML-DSA signature** (NIST FIPS 204) that anyone can verify offline with the [published public key](https://swap-ripper.szydlow45.workers.dev/.well-known/receipt-keys.json), no call to Swap Ripper needed.
 - **Open source (MIT).** Found a security issue? See [SECURITY.md](SECURITY.md).
 
 ## Try it free in 10 seconds
