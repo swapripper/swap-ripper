@@ -274,7 +274,12 @@ Create a policy at [/limits](https://swap-ripper.szydlow45.workers.dev/limits) o
 
 ## Contact and partnerships
 
-Building a wallet, agent platform, paid API or blockchain integration? Email **swapripperhq@gmail.com**. Integrations, co-marketing and referral deals are welcome. Bugs go to [GitHub issues](https://github.com/swapripper/swap-ripper/issues); security reports to [SECURITY.md](SECURITY.md).
+Partnerships and proposals: **swapripperhq@gmail.com**
+
+- **Integrate it:** wallets, agent platforms and AI apps can add any-coin payments. Partners earn a third of the service fee on payments they route through NEAR Intents.
+- **Custom setup:** branded payment flows, private deployments, specific chains or tokens, or hands-on help. Ask for a quote.
+- **Sell to agents:** get your paid API set up to sell calls to AI agents for any coin.
+- **Sponsor or co-market:** reach AI agent builders and crypto holders. Open to grants and ecosystem programs. Bugs go to [GitHub issues](https://github.com/swapripper/swap-ripper/issues); security reports to [SECURITY.md](SECURITY.md).
 
 ## Self-host
 

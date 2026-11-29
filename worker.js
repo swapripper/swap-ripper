@@ -4895,7 +4895,7 @@ function llmsTxt(origin, c) {
 
 - Service fee: ${discountText(c)}, built into quotes. No API key. No sign-up. Non-custodial. Max $${MAX_USD.toLocaleString("en-US")} per payment.
 - Terms of Service: ${origin}/terms (as-is software; you are responsible for addresses and amounts).
-- Contact and partnerships: swapripperhq@gmail.com
+- Contact, partnerships and proposals: swapripperhq@gmail.com (integrations with a 1/3 fee share, custom setups, selling APIs to agents, sponsorship)
 - Quantum-safe receipts: get_receipt with quantum_safe=true adds an ML-DSA-44 (NIST FIPS 204) signature anyone can verify offline. Public key: ${origin}/.well-known/receipt-keys.json
 - Referral program: share ${origin}/mcp/r/<your NEAR account> (or pass referrer=<your NEAR account> on any call) and earn 1/3 of the fee on payments it routes through NEAR Intents. The user always gets the better price either way. Earnings: ${origin}/api/referrals?referrer=<your NEAR account>
 
@@ -5039,6 +5039,7 @@ h2.sec{font:700 clamp(28px,3.4vw,40px)/1.1 "Bricolage Grotesque",sans-serif;lett
 .dot{width:8px;height:8px;border-radius:50%;background:#0891B2}
 @media (prefers-reduced-motion:no-preference){.dot{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{opacity:.25}}}
 @media (max-width:820px){.approve{grid-template-columns:1fr;gap:36px}}
+.facts.two{grid-template-columns:repeat(2,minmax(0,1fr))}@media (max-width:900px){.facts.two{grid-template-columns:1fr}}
 .fact h3{font:700 20px "Bricolage Grotesque",sans-serif;margin:0 0 6px}
 .fact p{margin:0;color:var(--soft);font-size:16px;max-width:46ch}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
@@ -5054,7 +5055,7 @@ footer a{color:var(--soft)}
 </style></head><body>
 <div class="wrap">
 <header class="top"><a class="brand" href="/"><img src="/icon.svg" alt="">Swap Ripper</a>
-<nav><a href="#how">How it works</a><a href="#connect">Connect</a><a href="/sell">Sell your API</a><a href="https://github.com/swapripper/swap-ripper">GitHub</a></nav></header>
+<nav><a href="#how">How it works</a><a href="#connect">Connect</a><a href="/sell">Sell your API</a><a href="#partners">Partners</a><a href="https://github.com/swapripper/swap-ripper">GitHub</a></nav></header>
 
 <div class="hero">
 <div>
@@ -5149,6 +5150,18 @@ footer a{color:var(--soft)}
 <div class="connect"><input id="refacct" placeholder="yourname.near" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit"></div>
 <div class="connect"><code id="refurl">${origin}/mcp/r/yourname.near</code><button class="btn go" id="refcopy" type="button">Copy</button></div>
 <p class="small">Agents can share it too: the connection instructions tell them how. Check your earnings any time at <code>/api/referrals?referrer=yourname.near</code>.</p>
+</div></section>
+
+<section id="partners"><div class="wrap">
+<h2 class="sec">Work with Swap Ripper</h2>
+<p class="sec-lede">Partnerships and proposals are welcome. Email <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a> or pick a topic below, and you'll get a reply from the person who builds it.</p>
+<div class="facts two" style="margin-top:28px">
+<div class="fact"><h3>Integrate it</h3><p>Wallets, agent platforms and AI apps can add any-coin payments for their users. Partners earn a third of the service fee on payments they route through NEAR Intents, paid on-chain automatically. <a href="mailto:swapripperhq@gmail.com?subject=Integration%20partnership">Propose an integration</a></p></div>
+<div class="fact"><h3>Custom setup</h3><p>Need your own branded payment flow, a private deployment, specific chains or tokens, or help getting your agents paying and getting paid? Ask for a quote. <a href="mailto:swapripperhq@gmail.com?subject=Custom%20setup%20request">Request a custom setup</a></p></div>
+<div class="fact"><h3>Sell to agents</h3><p>Run a paid API or data service? Get set up to sell calls to AI agents for any coin, with help listing it where agents look. <a href="mailto:swapripperhq@gmail.com?subject=Selling%20my%20API%20to%20agents">Talk about selling your API</a></p></div>
+<div class="fact"><h3>Sponsor or co-market</h3><p>Reach builders of AI agents and crypto holders through Swap Ripper and its free key exposure checker. Open to co-marketing, grants and ecosystem programs. <a href="mailto:swapripperhq@gmail.com?subject=Sponsorship%20/%20co-marketing">Get in touch</a></p></div>
+</div>
+<p class="small" style="margin-top:14px">Email: <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a></p>
 </div></section>
 
 <section id="faq"><div class="wrap">
