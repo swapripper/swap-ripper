@@ -7657,11 +7657,12 @@ h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 6px}p,li{max-wi
 .box{border:1px solid var(--b);border-radius:12px;padding:14px 18px;background:rgba(255,170,0,.10)}a{color:inherit}</style></head><body>
 <p class="muted"><a href="/">Swap Ripper</a></p>
 <h1>Terms of Service</h1>
-<p class="muted">Last updated: November 25, 2026</p>
+<p class="muted">Last updated: November 29, 2026</p>
 
 <div class="box"><b>The short version.</b>
 <ul>
 <li>Swap Ripper is software. It never holds your money. Payments run through third-party networks (NEAR Intents and Relay).</li>
+<li>Using Swap Ripper means using those networks too, so their terms apply to you as well (see section 3).</li>
 <li>Crypto payments can't be reversed. If you or your agent send to a wrong address, the money is gone, and we can't get it back.</li>
 <li>You are responsible for every address, amount, token and chain you use, and for what your AI agents do.</li>
 <li>The service is provided as-is, with no guarantees. Our liability is limited to the fee you paid us.</li>
@@ -7669,12 +7670,27 @@ h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 6px}p,li{max-wi
 </ul></div>
 
 <h2>1. Agreement</h2>
-<p>By using Swap Ripper (the website at ${origin}, its MCP server, REST API, payment links, paywall gateway and related tools, together "the Service"), you agree to these Terms. If you use the Service through an AI agent, you agree for yourself and are responsible for that agent's actions. If you don't agree, don't use the Service.</p>
+<p>By using Swap Ripper (the website at ${origin}, its MCP server, REST API, payment links, paywall gateway and related tools, together "the Service"), you agree to these Terms. If you use the Service through an AI agent, you agree for yourself and are responsible for that agent's actions. By requesting a quote or submitting any payment, you (or your agent acting for you) confirm that you accept these Terms before the payment is made. If you don't agree, don't use the Service.</p>
 
 <h2>2. What the Service is</h2>
 <p>Swap Ripper is non-custodial software that helps you request quotes, create payment instructions and track payments across blockchains. Payments are executed by independent third-party networks, currently NEAR Intents (1Click) and Relay. Swap Ripper never takes custody of, controls, or has the ability to move your funds. Swap Ripper is not a bank, exchange, broker, money transmitter, escrow agent or financial adviser, and nothing it provides is financial, legal or tax advice.</p>
 
-<h2>3. Your responsibilities</h2>
+<h2>3. Third-party networks and their terms</h2>
+<p>Every payment made through the Service is routed and settled by independent third parties, currently:</p>
+<ul>
+<li><b>NEAR Intents 1Click</b>, operated by Intents Technology Limited (British Virgin Islands): <a href="https://docs.near-intents.org/security-compliance/terms-of-service">1ClickSwap API Terms of Use</a>.</li>
+<li><b>Relay</b>, operated by Uneven Labs, Inc. (Delaware, USA): <a href="https://relay.link/terms">Relay Terms of Use</a>.</li>
+</ul>
+<p>Using the Service involves interacting with these third-party products and services, and that use is also subject to their terms. You are responsible for reviewing those terms and you agree to comply with them. In particular:</p>
+<ul>
+<li>You have no direct contractual relationship with, and no rights against, Intents Technology Limited or Uneven Labs, Inc. through the Service.</li>
+<li>These providers give no warranties of any kind (express, implied or statutory) and do not guarantee pricing, execution, availability or uptime.</li>
+<li>To the fullest extent permitted by law, you release Intents Technology Limited, Uneven Labs, Inc., their affiliates, and their officers, directors, employees, contractors and agents from all liability arising from or related to your use of the Service.</li>
+<li>Every disclaimer, limitation of liability and release in these Terms also protects these providers and their affiliates, who are intended third-party beneficiaries of those provisions and may enforce them.</li>
+<li>Swap Ripper makes no representation, warranty, guarantee or commitment on behalf of either provider.</li>
+</ul>
+
+<h2>4. Your responsibilities</h2>
 <ul>
 <li>Check every recipient address, refund address, amount, token and chain before sending funds. Send exactly the stated amount to the stated deposit address before its deadline.</li>
 <li>Keep your wallets, keys and spending-policy admin keys safe. We can't recover them.</li>
@@ -7682,43 +7698,52 @@ h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 6px}p,li{max-wi
 <li>You are responsible for any taxes that apply to your transactions.</li>
 </ul>
 
-<h2>4. Risks you accept</h2>
+<h2>5. Risks you accept</h2>
 <ul>
 <li><b>Irreversible payments.</b> Blockchain transactions are final. Funds sent to a wrong or incompatible address, on the wrong chain, or in the wrong token may be permanently lost.</li>
 <li><b>Third-party networks.</b> Execution, timing and automatic refunds depend on networks we don't control. They may be delayed, fail, change their terms, or be unavailable.</li>
-<li><b>Prices.</b> Quotes are estimates and can change. Final amounts may differ within the stated minimums.</li>
+<li><b>Prices.</b> Quotes are estimates and can change. Final amounts may differ within the stated minimums. Transactions are irreversible and subject to network fees, slippage, bridging and cross-chain transfer risks, and other on-chain risks.</li>
+<li><b>Price improvement is not shared symmetrically.</b> If a NEAR Intents payment fills at a better price than its quote (a "Quote Improvement"), part or all of that improvement may be kept by the network, its solvers or other parties as a "Capture Share", as described in the <a href="https://docs.near-intents.org/resources/fees">NEAR Intents fee documentation</a>. You bear unfavorable price moves within the slippage tolerance, while favorable moves may be partly or fully kept by others. No payment is guaranteed to execute at the quote or at the best available price.</li>
+<li><b>Wallets and blockchains.</b> You assume all risks of wallet security, blockchain technology and digital asset transactions.</li>
 <li><b>Software errors.</b> The Service may contain bugs, misread a payment request, or be unavailable. Use test mode and small amounts first.</li>
 <li><b>Bills and sellers.</b> We don't verify the people, agents or APIs you pay, or what they deliver.</li>
 </ul>
 
-<h2>5. Fees</h2>
-<p>A service fee (currently 0.20%) is built into quotes and shown before you pay. Network and solver costs are included in quotes. Fees are not refundable once a payment completes. If you connect through someone's referral address (/mcp/r/...) or use a payment link they made, that person receives part of the service fee; your price does not change.</p>
+<h2>6. Fees</h2>
+<p>A service fee (currently 0.20%) is built into quotes and shown before you pay. Network, solver and third-party network fees are included in quotes; the third-party networks set and keep their own fees, which are non-refundable and may apply even if a payment fails. Fees are not refundable once a payment completes. If you connect through someone's referral address (/mcp/r/...) or use a payment link they made, that person receives part of the service fee; your price does not change.</p>
 
-<h2>6. Selling access (paywalls) and payment links</h2>
+<h2>7. Selling access (paywalls) and payment links</h2>
 <p>If you create a paywall or payment link, you are responsible for the API, goods or services you sell, for having the right to sell them, and for complying with the law. Payments go directly to your wallet. We may disable any paywall or listing at any time.</p>
 
-<h2>7. Prohibited use</h2>
-<p>You may not use the Service if you are a sanctioned person or located in a sanctioned or embargoed jurisdiction, or for money laundering, terrorist financing, fraud, scams, ransomware, sanctions evasion, or any other illegal purpose. You may not attack, overload or try to break the Service. Swap Ripper screens addresses against the U.S. Treasury (OFAC) sanctions list and refuses listed addresses. We may block any address, request, paywall or user at our discretion.</p>
+<h2>8. Building on Swap Ripper</h2>
+<p>If you make the Service available to your own users (for example through your own app, agent, referral link or payment link), you must: (a) give your users clear notice that your product uses third-party services including Swap Ripper, NEAR Intents and Relay, whose terms apply to them; (b) bind your users, and anyone who builds on your product, to written terms that are at least as protective of Swap Ripper, Intents Technology Limited and Uneven Labs, Inc. as these Terms, including section 3, and obtain their agreement before they submit a payment; (c) disclose any fees you add; (d) not knowingly allow any Restricted Person (section 9) to use the Service through your product; (e) not make any promise or representation on behalf of Swap Ripper or either network; and (f) comply with all laws that apply to you as the operator of your product, including any licensing, registration, anti-money-laundering and sanctions obligations. We may suspend any integration, referral address or link at any time, and if we learn of a breach we may ask you to identify and suspend the users involved.</p>
 
-<h2>8. No warranties</h2>
+<h2>9. Prohibited use</h2>
+<p>You may not use the Service if you are a Restricted Person: anyone (a) listed on, or owned or controlled by someone listed on, a sanctions or restricted-party list maintained by the United States (including OFAC), the European Union, the United Kingdom or the United Nations; (b) located, ordinarily resident or organized in Cuba, Iran, North Korea, Syria, the Crimea, Donetsk or Luhansk regions of Ukraine, or any other country or region subject to comprehensive sanctions or that a payment network restricts; or (c) acting for any such person. You may not use a VPN or other means to get around these restrictions. You may not use the Service for money laundering, terrorist financing, fraud, scams, ransomware, sanctions evasion, or any other illegal purpose. You may not attack, overload or try to break the Service. Swap Ripper screens addresses against the U.S. Treasury (OFAC) sanctions list and refuses listed addresses. We may block any address, request, paywall or user at our discretion.</p>
+
+<h2>10. No warranties</h2>
 <p>THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, ACCURACY OR AVAILABILITY.</p>
 
-<h2>9. Limitation of liability</h2>
+<h2>11. Limitation of liability</h2>
 <p>TO THE FULLEST EXTENT PERMITTED BY LAW, SWAP RIPPER AND ITS OPERATOR ARE NOT LIABLE FOR ANY LOST FUNDS, LOST PROFITS, OR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, INCLUDING LOSSES CAUSED BY THIRD-PARTY NETWORKS, BLOCKCHAINS, WRONG ADDRESSES, AI AGENTS, OR SOFTWARE ERRORS. OUR TOTAL LIABILITY FOR ANY CLAIM IS LIMITED TO THE SERVICE FEES YOU PAID US FOR THE TRANSACTION THAT GAVE RISE TO THE CLAIM, AND IN NO CASE MORE THAN US $100.</p>
+<p>To the fullest extent permitted by law, you release Swap Ripper, its operator and the third-party networks in section 3 from claims arising from disputes with other users, sellers or agents, from the acts or omissions of third parties, and from your use of the Service.</p>
 
-<h2>10. Indemnity</h2>
+<h2>12. Indemnity</h2>
 <p>You agree to cover any claims, losses or costs (including reasonable legal fees) brought against Swap Ripper or its operator that arise from your use of the Service, your AI agents, anything you sell through it, or your breach of these Terms or the law.</p>
 
-<h2>11. Changes and termination</h2>
+<h2>13. Changes and termination</h2>
 <p>We may change, suspend or stop the Service, or update these Terms, at any time. The date at the top shows the latest version. Continuing to use the Service means you accept the updated Terms.</p>
 
-<h2>12. Privacy</h2>
-<p>Swap Ripper doesn't ask for names, emails or accounts. It stores only what it needs to run: payment records (deposit addresses, amounts, tokens, chains, recipient and refund addresses), invoices, paywall and spending-policy settings, webhook addresses you provide, and anonymous usage counts. IP addresses are used briefly in memory to limit spam and are not stored. Our hosting provider (Cloudflare) and the payment networks handle technical data such as IP addresses under their own policies. Blockchain transactions are public by nature.</p>
+<h2>14. Privacy</h2>
+<p>Swap Ripper doesn't ask for names, emails or accounts. It stores only what it needs to run: payment records (deposit addresses, amounts, tokens, chains, recipient and refund addresses), invoices, paywall and spending-policy settings, webhook addresses you provide, and anonymous usage counts. IP addresses are used briefly in memory to limit spam and are not stored. Our hosting provider (Cloudflare) and the payment networks handle technical data such as IP addresses under their own policies. Blockchain transactions are public by nature. To route payments, the Service sends the third-party networks in section 3 the blockchain addresses and transaction details of each payment, which they process under their own privacy policies; by using the Service you consent to this.</p>
 
-<h2>13. Governing law</h2>
+<h2>15. UK users</h2>
+<p>The Service is a tool you use on your own initiative to interact with blockchain networks. Neither Swap Ripper nor the third-party networks endorse or recommend cryptoasset trading, and nothing in the Service is a recommendation, invitation or inducement to deal in cryptoassets.</p>
+
+<h2>16. Governing law</h2>
 <p>These Terms are governed by the laws of the State of Wisconsin, USA, without regard to conflict-of-law rules. If any part of these Terms is unenforceable, the rest stays in effect.</p>
 
-<h2>14. Contact</h2>
+<h2>17. Contact</h2>
 <p>Questions or problems: open an issue on <a href="https://github.com/swapripper/swap-ripper/issues">GitHub</a>.</p>
 </body></html>`;
 }
