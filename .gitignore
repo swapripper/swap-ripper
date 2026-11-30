@@ -13,6 +13,7 @@ mcp-publisher.exe
 # Launch drafts that aren't meant to be public
 article.txt
 near-message.txt
+handoff/
 
 # Old hand-pasted deploy copies (kept locally in archive/, not tracked)
 archive/
