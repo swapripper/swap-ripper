@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/chains-25%2B-14213D?style=flat-square" alt="25+ chains">
   <img src="https://img.shields.io/badge/API%20key-not%20needed-0F8A5F?style=flat-square" alt="No API key">
   <img src="https://img.shields.io/badge/fee-0.2%25-4A5878?style=flat-square" alt="0.2% fee">
-  <img src="https://img.shields.io/badge/license-MIT-4A5878?style=flat-square" alt="MIT">
+  <img src="https://img.shields.io/badge/license-AGPL--3.0-4A5878?style=flat-square" alt="AGPL-3.0">
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@
 - **Failed payments are refunded** by the network to your refund address.
 - **Limits you control:** per-payment and daily caps, allowed recipients, and approval above an amount you choose. Every payment is capped at $1,000 while the service is new.
 - **Sanctions screening** on every address, and **signed receipts** you can verify. Ask `get_receipt` for `quantum_safe: true` and the receipt also carries a **post-quantum ML-DSA signature** (NIST FIPS 204) that anyone can verify offline with the [published public key](https://swap-ripper.szydlow45.workers.dev/.well-known/receipt-keys.json), no call to Swap Ripper needed.
-- **Open source (MIT).** Found a security issue? See [SECURITY.md](SECURITY.md).
+- **Open source (AGPL-3.0).** Found a security issue? See [SECURITY.md](SECURITY.md).
 
 ## Try it free in 10 seconds
 
@@ -298,4 +298,8 @@ Partnerships and proposals: **swapripperhq@gmail.com**
 
 `worker.js` is a single-file Cloudflare Worker with no dependencies. Set `FEE_RECIPIENT`, `FEE_BPS` and the `ONECLICK_JWT` secret, and optionally bind a KV namespace as `STATS`. Relay routing needs `RELAY_API_KEY` and `RELAY_FEE_TO`.
 
-MIT License
+## License
+
+Swap Ripper is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). You can use, change and self-host it. If you run a modified version as a service for others, you must share your changes under the same license. Versions published before this change remain available under MIT.
+
+Bundled libraries keep their own MIT licenses: noble-hashes, noble-curves and noble-post-quantum (Paul Miller), and QR Code Generator (Kazuhiko Arase).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Swap Ripper. Source: https://github.com/swapripper/swap-ripper
 /**
  * Swap Ripper: cross-chain swaps for AI agents.
  *
@@ -5194,7 +5196,7 @@ footer a{color:var(--soft)}
 <details><summary>What does it cost?</summary><p>A ${fee}% service fee, already included in every quote, plus the normal network fees. There's no account, subscription or API key. Test mode is free.</p></details>
 <details><summary>Can I prove a payment happened?</summary><p>Yes. Every completed payment gets a signed receipt with the amounts, chains, transaction hashes and fee. Ask for a quantum-safe receipt and it also carries an ML-DSA signature (the NIST FIPS 204 post-quantum standard) that anyone can check offline against Swap Ripper's <a href="/.well-known/receipt-keys.json">published public key</a>, without trusting or even contacting Swap Ripper.</p></details>
 <details><summary>How can I try it without risking anything?</summary><p>Add <code>test: true</code> to any call. Your agent runs a complete payment, with quote, wallet link, status and signed receipt, and no money moves.</p></details>
-<details><summary>Who runs Swap Ripper?</summary><p>An independent developer. The code is open source (MIT) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>, so anyone can read exactly what it does with a request. It runs on Cloudflare and settles through the NEAR Intents and Relay networks.</p></details>
+<details><summary>Who runs Swap Ripper?</summary><p>An independent developer. The code is open source (AGPL-3.0) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>, so anyone can read exactly what it does with a request. It runs on Cloudflare and settles through the NEAR Intents and Relay networks.</p></details>
 <details><summary>What do you store about me?</summary><p>Daily counts of how the service is used and the names of apps that connect. No IP addresses. Invoices, spending limits and paywalls are stored only so they work. See the <a href="/terms">Terms</a> for details.</p></details>
 <details><summary>Can we partner or integrate?</summary><p>Yes, gladly. Wallets, agent platforms, API sellers and blockchain teams can email <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a>. Integrations, co-marketing and referral deals are all welcome.</p></details>
 <details><summary>How do I report a problem?</summary><p>Open an issue on <a href="https://github.com/swapripper/swap-ripper/issues">GitHub</a>. Found a security problem? Please report it privately through <a href="https://github.com/swapripper/swap-ripper/security">GitHub security reporting</a> instead of a public issue; see <a href="/.well-known/security.txt">security.txt</a>.</p></details>
@@ -5211,7 +5213,7 @@ footer a{color:var(--soft)}
 <details><summary>REST endpoints and docs</summary><ul class="small"><li>OpenAPI spec: <a href="/openapi.json">/openapi.json</a></li><li>Agent card: <a href="/.well-known/agent.json">/.well-known/agent.json</a></li><li>Official MCP Registry: <a href="https://registry.modelcontextprotocol.io/v0/servers?search=swap-ripper">io.github.swapripper/swap-ripper</a></li></ul></details>
 </div></section>
 
-<footer><div class="wrap">Swap Ripper runs on the NEAR Intents and Relay solver networks. Open source (MIT) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>. Not available in sanctioned jurisdictions; crypto sent to a wrong address can't be recovered. Max $1,000 per payment. <a href="/terms">Terms of Service</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a> · <a href="/.well-known/security.txt">Security</a> · Partnerships: <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a> · Free tool: <a href="/exposure">Is your crypto's public key exposed?</a></div></footer>
+<footer><div class="wrap">Swap Ripper runs on the NEAR Intents and Relay solver networks. Open source (AGPL-3.0) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>. Not available in sanctioned jurisdictions; crypto sent to a wrong address can't be recovered. Max $1,000 per payment. <a href="/terms">Terms of Service</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a> · <a href="/.well-known/security.txt">Security</a> · Partnerships: <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a> · Free tool: <a href="/exposure">Is your crypto's public key exposed?</a></div></footer>
 
 <script>
 const O=${JSON.stringify(origin)};
