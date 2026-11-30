@@ -5047,7 +5047,7 @@ h2.sec{font:700 clamp(28px,3.4vw,40px)/1.1 "Bricolage Grotesque",sans-serif;lett
 .dot{width:8px;height:8px;border-radius:50%;background:#0891B2}
 @media (prefers-reduced-motion:no-preference){.dot{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{opacity:.25}}}
 @media (max-width:820px){.approve{grid-template-columns:1fr;gap:36px}}
-.facts.two{grid-template-columns:repeat(2,minmax(0,1fr))}@media (max-width:900px){.facts.two{grid-template-columns:1fr}}
+.cmpwrap{overflow-x:auto;margin-top:24px}.cmp{width:100%;border-collapse:collapse;min-width:620px;font-size:15px}.cmp th,.cmp td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}.cmp thead th{font-weight:600}.cmp tbody th{font-weight:500;color:var(--soft);white-space:nowrap}.cmp td:nth-child(2),.cmp thead th:nth-child(2){font-weight:600;color:var(--ink)}.facts.two{grid-template-columns:repeat(2,minmax(0,1fr))}@media (max-width:900px){.facts.two{grid-template-columns:1fr}}
 .fact h3{font:700 20px "Bricolage Grotesque",sans-serif;margin:0 0 6px}
 .fact p{margin:0;color:var(--soft);font-size:16px;max-width:46ch}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
@@ -5063,7 +5063,7 @@ footer a{color:var(--soft)}
 </style></head><body>
 <div class="wrap">
 <header class="top"><a class="brand" href="/"><img src="/icon.svg" alt="">Swap Ripper</a>
-<nav><a href="#how">How it works</a><a href="#connect">Connect</a><a href="/sell">Sell your API</a><a href="#partners">Partners</a><a href="https://github.com/swapripper/swap-ripper">GitHub</a></nav></header>
+<nav><a href="#how">How it works</a><a href="#connect">Connect</a><a href="#compare">Compare</a><a href="/sell">Sell your API</a><a href="#partners">Partners</a><a href="https://github.com/swapripper/swap-ripper">GitHub</a></nav></header>
 
 <div class="hero">
 <div>
@@ -5149,6 +5149,20 @@ footer a{color:var(--soft)}
 <div class="fact"><h3>Safe to build on</h3><p>Add <code>test: true</code> and every flow runs end to end with no real money. Send a <code>request_id</code> and a retried request never pays twice.</p></div>
 <div class="fact"><h3>A pay button in seconds</h3><p>Every payment link comes with a "Pay with any crypto" button you can paste into a website, README or email. <a href="/pay">Make one</a>.</p></div>
 </div>
+</div></section>
+
+<section id="compare"><div class="wrap">
+<h2 class="sec">How it compares</h2>
+<p class="sec-lede">Straight numbers, from each provider's own pricing page as of November 2026.</p>
+<div class="cmpwrap"><table class="cmp">
+<thead><tr><th scope="col"></th><th scope="col">Swap Ripper</th><th scope="col"><a href="https://docs.cdp.coinbase.com/agentic-wallet/mcp/faq" rel="noopener">Coinbase Agentic Wallet</a></th><th scope="col"><a href="https://docs.stripe.com/crypto/stablecoin-payments" rel="noopener">Stripe stablecoin payments</a></th></tr></thead>
+<tbody>
+<tr><th scope="row">Fee</th><td>${fee}%</td><td>Free</td><td>1.5%</td></tr>
+<tr><th scope="row">Pay with</th><td>Most major coins on 25+ chains</td><td>USDC on Base, Polygon and Solana</td><td>USDC and a few other stablecoins</td></tr>
+<tr><th scope="row">Sign-up</th><td>None</td><td>Email sign-in</td><td>Stripe business account, open to a limited set of US businesses</td></tr>
+<tr><th scope="row">Who holds the money</th><td>Nobody: it goes from your wallet to the recipient</td><td>Your Coinbase embedded wallet</td><td>Stripe, then paid out as dollars</td></tr>
+</tbody></table></div>
+<p class="small" style="margin-top:14px">If you already hold USDC on Base, Polygon or Solana, Coinbase's free wallet is the cheaper choice. Swap Ripper is for everything else: it turns whatever coin you or your agent holds into the exact payment. Every quote also includes a price check against Relay direct, so on a route where going direct is cheaper, the reply says so.</p>
 </div></section>
 
 <section id="share"><div class="wrap">

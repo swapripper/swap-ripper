@@ -125,6 +125,19 @@ Owners set a max per payment, max per day, and allowed chains or recipients ([/l
 | **Test without money** | `test: true` gives a fake payment that completes in about 15 seconds |
 | **Never holds funds** | One-time deposit addresses. If a swap can't complete, the network refunds you |
 
+## How it compares
+
+Numbers from each provider's own pricing page, November 2026.
+
+| | Swap Ripper | [Coinbase Agentic Wallet](https://docs.cdp.coinbase.com/agentic-wallet/mcp/faq) | [Stripe stablecoin payments](https://docs.stripe.com/crypto/stablecoin-payments) |
+|---|---|---|---|
+| **Fee** | 0.2% | Free | 1.5% |
+| **Pay with** | Most major coins on 25+ chains | USDC on Base, Polygon and Solana | USDC and a few other stablecoins |
+| **Sign-up** | None | Email sign-in | Stripe business account, open to a limited set of US businesses |
+| **Who holds the money** | Nobody: it goes from your wallet to the recipient | Your Coinbase embedded wallet | Stripe, then paid out as dollars |
+
+If you already hold USDC on Base, Polygon or Solana, Coinbase's free wallet is the cheaper choice. Swap Ripper is for everything else: it turns whatever coin you or your agent holds into the exact payment. Every quote also includes a price check against Relay direct, so on a route where going direct is cheaper, the reply says so.
+
 ## Tools
 
 <details>
