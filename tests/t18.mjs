@@ -1,6 +1,8 @@
 // v3.4.0: wallet links (signed page, QR code, wallet URIs)
 import worker from "../worker.js";
-import { writeFileSync } from "fs";
+import { writeFileSync, mkdirSync } from "fs";
+import { tmpdir } from "os";
+const QR = tmpdir().replace(/\\/g, "/") + "/qr"; mkdirSync(QR, { recursive: true });
 const BASEUSDC="0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", SOLUSDC="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const TOK=[{assetId:"usdc-base",blockchain:"base",symbol:"USDC",decimals:6,price:1,contractAddress:BASEUSDC},{assetId:"usdc-sol",blockchain:"sol",symbol:"USDC",decimals:6,price:1,contractAddress:SOLUSDC},
  {assetId:"eth-base",blockchain:"base",symbol:"ETH",decimals:18,price:2000},{assetId:"sol",blockchain:"sol",symbol:"SOL",decimals:9,price:150}];
@@ -22,7 +24,7 @@ ck("EIP-681 token link correct", p.body.includes(uri), p.body.match(/ethereum:[^
 ck("MetaMask link", p.body.includes(`https://metamask.app.link/send/pay-${BASEUSDC}@8453/transfer?address=${depAddr}&amp;uint256=12500000`));
 ck("QR rendered", /<svg[^>]+QR code to pay[\s\S]*<path d="M/.test(p.body));
 ck("shows recipient", p.body.includes("0x1111111111111111111111111111111111111111"));
-writeFileSync("/tmp/qr/evm.html", p.body); writeFileSync("/tmp/qr/evm_uri.txt", `ethereum:${BASEUSDC}@8453/transfer?address=${depAddr}&uint256=12500000`);
+writeFileSync(QR+"/evm.html", p.body); writeFileSync(QR+"/evm_uri.txt", `ethereum:${BASEUSDC}@8453/transfer?address=${depAddr}&uint256=12500000`);
 // tampering
 const [tok,sig]=s.wallet_link.split("/w/")[1].split(".");
 const forged=JSON.parse(Buffer.from(tok.replace(/-/g,"+").replace(/_/g,"/"),"base64").toString()); forged.to="0x9999999999999999999999999999999999999999";
@@ -37,7 +39,7 @@ p=await page(r.structuredContent.wallet_link); ck("native ETH link", p.body.incl
 amtIn="7000000"; amtFmt="7"; depAddr="9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
 r=await call("create_swap",{from_token:"USDC",from_chain:"sol",to_token:"USDC",to_chain:"base",amount:"7",recipient:"0x1111111111111111111111111111111111111111",refund_address:"7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV",speed:"best_price"});
 p=await page(r.structuredContent.wallet_link); ck("Solana Pay link", p.body.includes(`solana:${depAddr}?amount=7&amp;spl-token=${SOLUSDC}`), p.body.match(/solana:[^"]+/)?.[0]);
-writeFileSync("/tmp/qr/sol_uri.txt", `solana:${depAddr}?amount=7&spl-token=${SOLUSDC}`); writeFileSync("/tmp/qr/sol.html", p.body);
+writeFileSync(QR+"/sol_uri.txt", `solana:${depAddr}?amount=7&spl-token=${SOLUSDC}`); writeFileSync(QR+"/sol.html", p.body);
 // test mode
 r=await call("pay_exact",{token:"USDC",chain:"base",amount_out:"5",recipient:"0x1111111111111111111111111111111111111111",pay_with_token:"USDC",pay_with_chain:"sol",refund_address:"7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV",test:true});
 const tl=r.structuredContent && r.structuredContent.wallet_link; p=tl?await page(tl):{body:""}; ck("test mode page warns", p.body.includes("Test payment"), JSON.stringify(r).slice(0,200));

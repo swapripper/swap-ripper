@@ -1,0 +1,16 @@
+{
+  "name": "swap-ripper",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/run-all.mjs",
+    "deploy": "npm test && wrangler deploy",
+    "pause": "wrangler deploy paused-worker.js",
+    "dev": "wrangler dev",
+    "logs": "wrangler tail"
+  },
+  "devDependencies": {
+    "@noble/post-quantum": "^0.5.2",
+    "wrangler": "^4.40.0"
+  }
+}

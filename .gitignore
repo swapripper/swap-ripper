@@ -1,0 +1,19 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# Tooling
+.venv/
+node_modules/
+.wrangler/
+mcp-publisher.exe
+
+# Launch drafts that aren't meant to be public
+article.txt
+near-message.txt
+
+# Old hand-pasted deploy copies (kept locally in archive/, not tracked)
+archive/
+paste-into-cloudflare*.js

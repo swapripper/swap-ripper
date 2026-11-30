@@ -1,0 +1,35 @@
+# Cloudflare Worker config for Swap Ripper.
+# Copied from the live worker's settings on 2026-11-30 so a wrangler deploy keeps everything as it is.
+#
+#   npm run deploy   -> runs the tests, then deploys worker.js (the full service)
+#   npm run pause    -> deploys paused-worker.js (the "Swap Ripper is paused" page)
+#
+# Secrets (ONECLICK_JWT, RECEIPT_SECRET, RELAY_API_KEY) are stored in Cloudflare, not here.
+# Deploys keep them. To change one: npx wrangler secret put NAME
+
+name = "swap-ripper"
+main = "worker.js"
+compatibility_date = "2026-11-24"
+workers_dev = true
+preview_urls = false
+
+[vars]
+FEE_BPS = "20"
+FEE_RECIPIENT = "swap_ripper.near"
+RELAY_FEE_TO = "0x31a4d8ffe42edff65147e6257e2405fc80e4e7bf"
+
+[[kv_namespaces]]
+binding = "STATS"
+id = "9f4e123ee12e447fac9f8a1ebee53b2f"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
