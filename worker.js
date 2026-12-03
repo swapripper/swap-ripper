@@ -1644,7 +1644,7 @@ async function routeSwap(c, a, src, dst, units, recipient, refund, usd, exactOut
     const rid = String(a.request_id);
     if (rid.length > 100) throw new UserError("request_id is too long (max 100 characters)");
     if (c.kv) {
-      idemFp = JSON.stringify([src.assetId, dst.assetId, units, recipient, refund, !!exactOutput, String(a.speed || ""), isTrue(a.test), a.policy_id || ""]);
+      idemFp = JSON.stringify([src.assetId, dst.assetId, units, recipient, refund, !!exactOutput, String(a.speed || ""), isTrue(a.test), a.policy_id || "", a.invoice || ""]);
       idemKey = `idem:${await sha256hex(rid + "|" + (a.policy_id || ""))}`;
       const prev = await c.kv.get(idemKey);
       if (prev) {
@@ -1728,33 +1728,36 @@ function testStatus(dep) {
     amount_in: null, amount_out: null, origin_tx: st === "SUCCESS" ? ["test-origin-tx"] : [], destination_tx: st === "SUCCESS" ? ["test-destination-tx"] : [] };
 }
 
+// Fail safe: reserve the spend BEFORE giving any payment instructions; refuse if it can't be recorded.
+async function reservePolicySpend(c, pol, usd, isTest) {
+  pol.day = spendDay(isTest); // fixed once, so a release after midnight undoes the right day
+  const usdN = Number(usd) || 0, unavailable = "Spending limits can't be checked right now, so this payment was refused for safety. Try again shortly.";
+  if (c.ledger) {
+    // Atomic check-and-reserve: simultaneous payments can't both slip under the daily limit.
+    let r; try { r = await ledgerCall(c, pol.p.id, { op: "reserve", day: pol.day, amount: usdN, cap: pol.p.max_per_day_usd }); }
+    catch { throw new UserError(unavailable); }
+    if (!r.ok) throw new UserError(`Blocked by your owner's spending policy: today's total would be ~$${(r.spent + usdN).toFixed(2)}, over the $${pol.p.max_per_day_usd} daily limit ($${Math.max(pol.p.max_per_day_usd - r.spent, 0).toFixed(2)} left today).`);
+    pol.spent = +(r.spent - usdN).toFixed(2); pol.ledger = true;
+  } else {
+    pol.key = `${isTest ? "pspendtest" : "pspend"}:${pol.p.id}:${today()}`;
+    try { await c.kv.put(pol.key, String(+(pol.spent + usdN).toFixed(2)), { expirationTtl: 3 * 86400 }); }
+    catch { throw new UserError(unavailable); }
+  }
+  pol.reserved = true;
+}
+async function releasePolicySpend(c, pol, usd) {
+  if (!pol || !pol.reserved) return;
+  if (pol.ledger) { try { await ledgerCall(c, pol.p.id, { op: "release", day: pol.day, amount: Number(usd) || 0 }); } catch { /* keep the safer, higher total */ } }
+  else { try { await c.kv.put(pol.key, String(pol.spent), { expirationTtl: 3 * 86400 }); } catch { /* keep the safer, higher total */ } }
+}
 async function routeSwapInner(c, a, src, dst, units, recipient, refund, usd, exactOutput) {
   const isTest = isTrue(a.test);
   const pol = await enforcePolicy(c, { ...a, test: isTest }, src, dst, recipient, Number(usd) || 0);
-  // Fail safe: reserve the spend BEFORE creating payment instructions; refuse if it can't be recorded.
-  if (pol) {
-    pol.day = spendDay(isTest); // fixed once, so a release after midnight undoes the right day
-    const usdN = Number(usd) || 0, unavailable = "Spending limits can't be checked right now, so this payment was refused for safety. Try again shortly.";
-    if (c.ledger) {
-      // Atomic check-and-reserve: simultaneous payments can't both slip under the daily limit.
-      let r; try { r = await ledgerCall(c, pol.p.id, { op: "reserve", day: pol.day, amount: usdN, cap: pol.p.max_per_day_usd }); }
-      catch { throw new UserError(unavailable); }
-      if (!r.ok) throw new UserError(`Blocked by your owner's spending policy: today's total would be ~$${(r.spent + usdN).toFixed(2)}, over the $${pol.p.max_per_day_usd} daily limit ($${Math.max(pol.p.max_per_day_usd - r.spent, 0).toFixed(2)} left today).`);
-      pol.spent = +(r.spent - usdN).toFixed(2); pol.ledger = true;
-    } else {
-      pol.key = `${isTest ? "pspendtest" : "pspend"}:${pol.p.id}:${today()}`;
-      try { await c.kv.put(pol.key, String(+(pol.spent + usdN).toFixed(2)), { expirationTtl: 3 * 86400 }); }
-      catch { throw new UserError(unavailable); }
-    }
-    pol.reserved = true;
-  }
+  if (pol) await reservePolicySpend(c, pol, usd, isTest);
   try {
     return await routeSwapCore(c, { ...a, test: isTest }, src, dst, units, recipient, refund, usd, exactOutput, pol);
   } catch (e) {
-    if (pol && pol.reserved) {
-      if (pol.ledger) { try { await ledgerCall(c, pol.p.id, { op: "release", day: pol.day, amount: Number(usd) || 0 }); } catch { /* keep the safer, higher total */ } }
-      else { try { await c.kv.put(pol.key, String(pol.spent), { expirationTtl: 3 * 86400 }); } catch { /* keep the safer, higher total */ } }
-    }
+    await releasePolicySpend(c, pol, usd);
     throw e;
   }
 }
@@ -2100,8 +2103,20 @@ async function payAnything(c, a) {
   }
   const src = await resolveToken(c, a.pay_with_token, a.pay_with_chain);
   if (src.assetId === dst.assetId) {
-    if (a.policy_id) await enforcePolicy(c, a, src, dst, to, Number(amount) * Number(dst.price || 0));
-    return { understood, no_swap_needed: true, message: `You already hold ${dst.symbol} on ${dst.blockchain}. Send ${amount} ${dst.symbol} to ${to} directly: no swap, no fee.` };
+    let policy;
+    if (a.policy_id) {
+      // On a policy connection, "send it directly" is still a payment the owner's rules cover.
+      const usd = Number(amount) * Number(dst.price || 0), isTest = isTrue(a.test);
+      const pol = await enforcePolicy(c, { ...a, test: isTest }, src, dst, to, usd);
+      if (pol.p.approve_above_usd != null && usd > pol.p.approve_above_usd) {
+        return { understood, no_swap_needed: true, approval_required: true,
+          approval: { reason: `Your owner approves payments over $${pol.p.approve_above_usd} themselves.`, auto_approve_limit_usd: pol.p.approve_above_usd, payment_usd: +usd.toFixed(2) },
+          message: `This payment (~$${usd.toFixed(2)}) is over your owner's $${pol.p.approve_above_usd} auto-approve limit. Don't send it: ask your owner to pay ${amount} ${dst.symbol} to ${to} on ${dst.blockchain} themselves.` };
+      }
+      await reservePolicySpend(c, pol, usd, isTest); // counts toward today's limit, like any payment instruction
+      policy = { policy_id: pol.p.id, spent_today_usd: +(pol.spent + usd).toFixed(2), left_today_usd: +Math.max(pol.p.max_per_day_usd - pol.spent - usd, 0).toFixed(2), note: "Counted when payment instructions are issued." };
+    }
+    return { understood, no_swap_needed: true, ...(policy ? { policy } : {}), message: `You already hold ${dst.symbol} on ${dst.blockchain}. Send ${amount} ${dst.symbol} to ${to} directly: no swap, no fee.` };
   }
   const out = await payExact(c, { token: dst.assetId, amount_out: amount, pay_with_token: src.assetId, recipient: to,
     refund_address: a.refund_address, slippage_bps: a.slippage_bps, referrer: a.referrer, speed: a.speed, policy_id: a.policy_id,
@@ -5155,7 +5170,8 @@ function openapi(origin) {
       "/api/verify": post("verifyReceipt", "Verify a signed Swap Ripper receipt", t("verify_receipt")),
       "/api/limits": post("createSpendingPolicy", "Create spending limits and a policy-locked URL for an agent", t("create_spending_policy")),
       "/api/policy": { get: { operationId: "policyStatus", summary: "Check a spending policy's limits and today's spend",
-        parameters: [q("policy_id", true), q("admin_key", false)], responses: { 200: { description: "Policy status" } } } },
+        parameters: [q("policy_id", true)], responses: { 200: { description: "Policy status" } } },
+        ...post("policyStatusAdmin", "Policy status with the spending log and pending approvals: send admin_key in the POST body (never in the URL)", t("policy_status")) },
       "/api/policy_enabled": post("setPolicyEnabled", "Switch an agent's spending policy on or off", t("set_policy_enabled")),
       "/api/paywall": post("createPaywall", "Put a no-code paywall in front of any https API", t("create_paywall")),
       "/api/paywalls": { get: { operationId: "findPaywalls", summary: "Search the public directory of paywalled APIs",
@@ -5163,8 +5179,7 @@ function openapi(origin) {
       "/api/buy": post("buyAccess", "Buy a pack of calls for a paywalled API", t("buy_access")),
       "/api/access": { get: { operationId: "accessStatus", summary: "Check remaining credits on an access key",
         parameters: [q("access_key", true)], responses: { 200: { description: "Access status" } } } },
-      "/api/paywall_stats": { get: { operationId: "paywallStats", summary: "View sales and usage stats for a paywall (requires admin_key)",
-        parameters: [q("paywall_id", true), q("admin_key", true)], responses: { 200: { description: "Paywall stats" } } } },
+      "/api/paywall_stats": post("paywallStats", "View sales and usage stats for a paywall: send admin_key in the POST body (never in the URL)", t("paywall_stats")),
       "/api/paywall_enabled": post("setPaywallEnabled", "Switch a paywall on or off, or change directory listing", t("set_paywall_enabled")),
       "/api/status": { get: { operationId: "getSwapStatus", summary: "Swap status (optional long-poll)",
         parameters: [q("deposit_address", false, "Pass deposit_address or payment_ref"), q("payment_ref", false, "Use instead of deposit_address for approval-locked payments (starts with 'apr_')"), q("deposit_memo", false), q("wait_seconds", false, "0-25 server-side wait"), q("route", false, "best_price or fast")], responses: { 200: { description: "Status" } } } },
@@ -8137,7 +8152,7 @@ document.getElementById("mk").onclick=async()=>{const o=document.getElementById(
  '<p class="warn">Keep the admin key private. It is the only way to see sales and switch the paywall off.</p>';};
 const show=(j)=>{const o=document.getElementById("sout");if(j.error){o.innerHTML='<p class="err">'+e(j.error)+'</p>';return;}
  o.innerHTML=j.stats?('<p>Packs sold: <b>'+e(j.stats.packs)+'</b> · Calls sold: <b>'+e(j.stats.calls_sold)+'</b> · Calls served: <b>'+e(j.stats.calls_served)+'</b> · Revenue: <b>'+e(j.stats.revenue)+'</b> · '+(j.enabled?'<span class="ok">ON</span>':'<span class="err">OFF</span>')+'</p>'):'<p>'+e(j.message)+'</p>';};
-document.getElementById("st").onclick=async()=>show(await (await fetch("/api/paywall_stats?"+new URLSearchParams({paywall_id:v("sid"),admin_key:v("sak")}))).json());
+document.getElementById("st").onclick=async()=>show(await post("/api/paywall_stats",{paywall_id:v("sid"),admin_key:v("sak")}));
 document.getElementById("off").onclick=async()=>show(await post("/api/paywall_enabled",{paywall_id:v("sid"),admin_key:v("sak"),enabled:false}));
 document.getElementById("on").onclick=async()=>show(await post("/api/paywall_enabled",{paywall_id:v("sid"),admin_key:v("sak"),enabled:true}));
 </script><p class="muted" style="margin-top:28px;font-size:13px;opacity:.65">Non-custodial software, provided as-is. Check every address before you send; crypto sent to a wrong address can\'t be recovered. <a href="/terms">Terms of Service</a></p></body></html>`;
@@ -8186,7 +8201,7 @@ const show=(j)=>{const o=document.getElementById("sout");if(j.error){o.innerHTML
  let h='<p>'+(j.limits?('Spent today: <b>$'+e(j.spent_today_usd)+'</b> · left: <b>$'+e(j.left_today_usd)+'</b> · '+(j.limits.enabled?'<span class="ok">ON</span>':'<span class="err">OFF</span>')):e(j.message))+'</p>';
  if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td>'+e(x.at.slice(0,16).replace("T"," "))+'</td><td>$'+e(x.usd)+'</td><td>'+e(x.receive)+'</td></tr>').join("")+'</table>';
  else if(j.log)h+='<p class="muted">No payments yet.</p>';o.innerHTML=h;};
-document.getElementById("st").onclick=async()=>show(await (await fetch("/api/policy?"+new URLSearchParams({policy_id:v("sid"),admin_key:v("sak")}))).json());
+document.getElementById("st").onclick=async()=>show(await post("/api/policy",{policy_id:v("sid"),admin_key:v("sak")}));
 document.getElementById("off").onclick=async()=>show(await post("/api/policy_enabled",{policy_id:v("sid"),admin_key:v("sak"),enabled:false}));
 document.getElementById("on").onclick=async()=>show(await post("/api/policy_enabled",{policy_id:v("sid"),admin_key:v("sak"),enabled:true}));
 </script><p class="muted" style="margin-top:28px;font-size:13px;opacity:.65">Non-custodial software, provided as-is. Check every address before you send; crypto sent to a wrong address can\'t be recovered. <a href="/terms">Terms of Service</a></p></body></html>`;
