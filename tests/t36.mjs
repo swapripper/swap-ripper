@@ -38,6 +38,17 @@ const direct = (amount) => ({ request: `send ${amount} USDC to ${evm} on base`, 
   ck("second direct $6 payment on a $10/day limit is refused", a.status === 200 && b.status === 400 && /daily limit/.test(b.data.error), JSON.stringify(b.data));
 }
 
+// fund_x402 "you already hold it" path follows the same rules
+{
+  const x402 = { x402Version: 2, accepts: [{ scheme: "exact", network: "eip155:8453", amount: "2000000", asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", payTo: evm }] };
+  const strict = await post("/api/limits", { max_per_payment_usd: 50, max_per_day_usd: 100, approve_above_usd: 1 });
+  const s = await post(`/api/p/${strict.data.policy_id}/x402`, { payment_required: x402, pay_with_token: "USDC", pay_with_chain: "base" });
+  ck("x402 direct payment over the approval limit: approval_required", s.status === 200 && s.data.no_swap_needed && s.data.approval_required === true && /Don't send it/.test(s.data.message), JSON.stringify(s.data).slice(0, 300));
+  const loose = await post("/api/limits", { max_per_payment_usd: 50, max_per_day_usd: 100 });
+  const l = await post(`/api/p/${loose.data.policy_id}/x402`, { payment_required: x402, pay_with_token: "USDC", pay_with_chain: "base" });
+  ck("x402 direct payment under the limits: allowed and counted", l.status === 200 && l.data.no_swap_needed && l.data.policy && l.data.policy.spent_today_usd === 2, JSON.stringify(l.data).slice(0, 300));
+}
+
 // request_id reused across invoices
 {
   const l1 = await get(`/api/link?token=USDC&chain=base&recipient=${evm}&amount=5&test=1`);

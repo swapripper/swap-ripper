@@ -1750,6 +1750,21 @@ async function releasePolicySpend(c, pol, usd) {
   if (pol.ledger) { try { await ledgerCall(c, pol.p.id, { op: "release", day: pol.day, amount: Number(usd) || 0 }); } catch { /* keep the safer, higher total */ } }
   else { try { await c.kv.put(pol.key, String(pol.spent), { expirationTtl: 3 * 86400 }); } catch { /* keep the safer, higher total */ } }
 }
+// On a policy connection, "you already hold it, send it directly" is still a payment the owner's rules cover:
+// over the approval limit there's no send instruction, and otherwise it counts toward today's limit.
+// Returns null without a policy, { blocked } when the owner must approve, or { policy } after reserving.
+async function policyDirectPayment(c, a, src, dst, to, usd, what) {
+  if (!a.policy_id) return null;
+  const isTest = isTrue(a.test);
+  const pol = await enforcePolicy(c, { ...a, test: isTest }, src, dst, to, usd);
+  if (pol.p.approve_above_usd != null && usd > pol.p.approve_above_usd) {
+    return { blocked: { approval_required: true,
+      approval: { reason: `Your owner approves payments over $${pol.p.approve_above_usd} themselves.`, auto_approve_limit_usd: pol.p.approve_above_usd, payment_usd: +usd.toFixed(2) },
+      message: `This payment (~$${usd.toFixed(2)}) is over your owner's $${pol.p.approve_above_usd} auto-approve limit. Don't send it: ask your owner to pay ${what} themselves.` } };
+  }
+  await reservePolicySpend(c, pol, usd, isTest);
+  return { policy: { policy_id: pol.p.id, spent_today_usd: +(pol.spent + usd).toFixed(2), left_today_usd: +Math.max(pol.p.max_per_day_usd - pol.spent - usd, 0).toFixed(2), note: "Counted when payment instructions are issued." } };
+}
 async function routeSwapInner(c, a, src, dst, units, recipient, refund, usd, exactOutput) {
   const isTest = isTrue(a.test);
   const pol = await enforcePolicy(c, { ...a, test: isTest }, src, dst, recipient, Number(usd) || 0);
@@ -1953,7 +1968,10 @@ async function fundX402(c, a) {
     "(exact amount, from any token on any chain). Then your x402 client pays the invoice as normal.";
   if (holdChain === pick.chain && a.pay_with_token &&
       String(a.pay_with_token).toUpperCase() === String(tok.symbol).toUpperCase()) {
-    return { invoice, no_swap_needed: true, message: `You already hold ${tok.symbol} on ${pick.chain}. Pay the invoice directly with your x402 client.` };
+    const message = `You already hold ${tok.symbol} on ${pick.chain}. Pay the invoice directly with your x402 client.`;
+    const gate = await policyDirectPayment(c, a, tok, tok, pick.pay_to, need * price, `${pick.amount_human} ${tok.symbol} to ${pick.pay_to} on ${pick.chain}`);
+    if (gate && gate.blocked) return { invoice, no_swap_needed: true, ...gate.blocked };
+    return { invoice, no_swap_needed: true, ...(gate ? { policy: gate.policy } : {}), message };
   }
   if (!a.pay_with_token || !a.wallet || !a.refund_address) {
     let estimate = null;
@@ -2103,20 +2121,9 @@ async function payAnything(c, a) {
   }
   const src = await resolveToken(c, a.pay_with_token, a.pay_with_chain);
   if (src.assetId === dst.assetId) {
-    let policy;
-    if (a.policy_id) {
-      // On a policy connection, "send it directly" is still a payment the owner's rules cover.
-      const usd = Number(amount) * Number(dst.price || 0), isTest = isTrue(a.test);
-      const pol = await enforcePolicy(c, { ...a, test: isTest }, src, dst, to, usd);
-      if (pol.p.approve_above_usd != null && usd > pol.p.approve_above_usd) {
-        return { understood, no_swap_needed: true, approval_required: true,
-          approval: { reason: `Your owner approves payments over $${pol.p.approve_above_usd} themselves.`, auto_approve_limit_usd: pol.p.approve_above_usd, payment_usd: +usd.toFixed(2) },
-          message: `This payment (~$${usd.toFixed(2)}) is over your owner's $${pol.p.approve_above_usd} auto-approve limit. Don't send it: ask your owner to pay ${amount} ${dst.symbol} to ${to} on ${dst.blockchain} themselves.` };
-      }
-      await reservePolicySpend(c, pol, usd, isTest); // counts toward today's limit, like any payment instruction
-      policy = { policy_id: pol.p.id, spent_today_usd: +(pol.spent + usd).toFixed(2), left_today_usd: +Math.max(pol.p.max_per_day_usd - pol.spent - usd, 0).toFixed(2), note: "Counted when payment instructions are issued." };
-    }
-    return { understood, no_swap_needed: true, ...(policy ? { policy } : {}), message: `You already hold ${dst.symbol} on ${dst.blockchain}. Send ${amount} ${dst.symbol} to ${to} directly: no swap, no fee.` };
+    const gate = await policyDirectPayment(c, a, src, dst, to, Number(amount) * Number(dst.price || 0), `${amount} ${dst.symbol} to ${to} on ${dst.blockchain}`);
+    if (gate && gate.blocked) return { understood, no_swap_needed: true, ...gate.blocked };
+    return { understood, no_swap_needed: true, ...(gate ? { policy: gate.policy } : {}), message: `You already hold ${dst.symbol} on ${dst.blockchain}. Send ${amount} ${dst.symbol} to ${to} directly: no swap, no fee.` };
   }
   const out = await payExact(c, { token: dst.assetId, amount_out: amount, pay_with_token: src.assetId, recipient: to,
     refund_address: a.refund_address, slippage_bps: a.slippage_bps, referrer: a.referrer, speed: a.speed, policy_id: a.policy_id,
