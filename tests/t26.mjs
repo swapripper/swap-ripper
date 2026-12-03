@@ -89,6 +89,11 @@ const ck = (name, ok, extra = "") => { console.log((ok ? "PASS " : "FAIL ") + na
   ];
   const missing = expected.filter((k) => !spec.paths[`/api/${k}`]);
   ck("/openapi.json covers all 26 REST routes", missing.length === 0, `missing: ${missing.join(", ")}`);
+  const stParams = spec.paths["/api/status"].get.parameters;
+  const rcParams = spec.paths["/api/receipt"].get.parameters;
+  ck("/openapi.json documents payment_ref on /api/status and /api/receipt",
+    stParams.some((p) => p.name === "payment_ref") && !stParams.find((p) => p.name === "deposit_address").required &&
+    rcParams.some((p) => p.name === "payment_ref") && !rcParams.find((p) => p.name === "deposit_address").required);
 }
 
 // 6. verify_receipt rejects wrong-length and wrong-value signatures cleanly
