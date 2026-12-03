@@ -28,6 +28,8 @@ const friendlyError = (e) => (e instanceof UserError ? e.message : /limit exceed
 const NAME = "swap-ripper";
 const API = "https://1click.chaindefuser.com";
 const MAX_USD = 1000; // per payment, kept low while the service is new
+// Prices move a little (a stablecoin at $1.0003 makes 1,000 USDC "$1,000.30"), so cap checks allow 1% before refusing.
+const overCap = (usd) => Number(usd) > MAX_USD * 1.01;
 const BLOCKED_COUNTRIES = new Set(["CU", "IR", "KP", "SY", "RU", "BY"]); // sanctioned / high-risk
 
 const CHAIN_ALIASES = {
@@ -1394,7 +1396,7 @@ function depositTx(src, depositAddress, unitsIn) {
 
 function usdCheck(src, amount) {
   const usd = Number(amount) * Number(src.price || 0);
-  if (usd && usd > MAX_USD) throw new UserError(`max per swap is $${MAX_USD} (this is ~$${usd.toFixed(0)}). Split it into smaller swaps.`);
+  if (usd && overCap(usd)) throw new UserError(`max per swap is $${MAX_USD} (this is ~$${usd.toFixed(0)}). Split it into smaller swaps.`);
   return usd || null;
 }
 
@@ -1769,7 +1771,7 @@ async function routeSwapCore(c, a, src, dst, units, recipient, refund, usd, exac
     // a $1,000 payment (the advertised cap) still goes through.
     const inUsd = Number(q.amountInUsd) || 0, outUsd = Number(q.amountOutUsd) || 0;
     const quoteUsd = Math.max(inUsd, outUsd);
-    if (outUsd > MAX_USD || inUsd > MAX_USD * 1.03) throw new UserError(`max per payment is $${MAX_USD} (this is ~$${(outUsd || inUsd).toFixed(0)}). Split it into smaller payments.`);
+    if (overCap(outUsd) || inUsd > MAX_USD * 1.03) throw new UserError(`max per payment is $${MAX_USD} (this is ~$${(outUsd || inUsd).toFixed(0)}). Split it into smaller payments.`);
     if (kind !== "test" && !(Number(usd) > 0) && !(quoteUsd > 0)) {
       throw new UserError(`The USD value of this payment can't be determined right now, so it can't be checked against the $${MAX_USD} limit.`);
     }
@@ -1839,7 +1841,7 @@ async function payExact(c, a) {
   const dst = await resolveToken(c, a.token, a.chain);
   const units = toUnits(a.amount_out, dst.decimals);
   const usd = Number(a.amount_out) * Number(dst.price || 0);
-  if (usd && usd > MAX_USD) throw new UserError(`max per payment is $${MAX_USD}`);
+  if (usd && overCap(usd)) throw new UserError(`max per payment is $${MAX_USD}`);
   const recipient = checkAddress(a.recipient, dst.blockchain, "recipient");
   const refund = checkAddress(a.refund_address, src.blockchain, "refund_address");
   const out = await routeSwap(c, a, src, dst, units, recipient, refund, usd, true);
@@ -3776,7 +3778,8 @@ async function createPaywall(c, a) {
   const isTest = isTrue(a.test);
   const usd = Number(price) * Number(dst.price || 0);
   if (!isTest && usd && usd < 1) throw new UserError(`price_per_pack must be worth at least $1 (crypto networks can't move tiny amounts cheaply). Sell more calls per pack instead, e.g. 1 ${dst.symbol} for 1000 calls.`);
-  if (usd > 5000) throw new UserError("price_per_pack is too high (max ~$5,000)");
+  // A pack is bought in one payment, so it must fit under the per-payment cap or nobody could ever buy it.
+  if (overCap(usd)) throw new UserError(`price_per_pack is too high: one payment can be at most $${MAX_USD} (this is ~$${usd.toFixed(0)}). Sell fewer calls per pack.`);
   const calls = Math.floor(Number(a.calls_per_pack));
   if (!(calls >= 1 && calls <= 1000000)) throw new UserError("calls_per_pack must be between 1 and 1,000,000");
   let header = null;
@@ -4035,7 +4038,11 @@ async function handleGateway(request, url, c) {
 async function createPaymentLink(c, a) {
   const dst = await resolveToken(c, a.token, a.chain);
   const to = checkAddress(a.recipient, dst.blockchain, "recipient");
-  if (a.amount !== undefined && a.amount !== null && a.amount !== "") toUnits(a.amount, dst.decimals);
+  if (a.amount !== undefined && a.amount !== null && a.amount !== "") {
+    toUnits(a.amount, dst.decimals);
+    const usd = Number(a.amount) * Number(dst.price || 0);
+    if (overCap(usd)) throw new UserError(`amount is too high: one payment can be at most $${MAX_USD} (this is ~$${usd.toFixed(0)}). Split it into smaller invoices.`);
+  }
   const isTest = isTrue(a.test);
   const p = new URLSearchParams({ to, token: dst.symbol, chain: dst.blockchain });
   if (isTest) p.set("test", "1");

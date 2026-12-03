@@ -94,7 +94,7 @@ Put a paywall in front of any https API in about a minute, with no code ([/sell]
 <td valign="top">
 
 ### 🛡️ Stay within limits
-Owners set a max per payment, max per day, and allowed chains or recipients ([/limits](https://swap-ripper.szydlow45.workers.dev/limits)). Small payments can go through on their own while bigger ones wait for your one-tap approval. Anything over the limit is refused before money moves.
+Owners set a max per payment, max per day, and allowed chains or recipients ([/limits](https://swap-ripper.szydlow45.workers.dev/limits)). Small payments can go through on their own while bigger ones wait for your one-tap approval. Anything through Swap Ripper that breaks a rule is refused before money moves. Limits cover payments made through Swap Ripper: if your agent also holds its own wallet keys it could pay another way, so for hard limits don't give it keys.
 
 </td>
 </tr>
@@ -266,7 +266,7 @@ Add `webhook_url` to `create_payment_link` and Swap Ripper POSTs a signed notifi
 1. Set a price per pack (for example 1 USDC for 1000 calls) and your wallet. You get a gateway URL like `/g/pw_...`.
 2. Agents without access get HTTP 402 with instructions, and can pay in any coin. `pay` with the gateway URL does it in one step.
 3. They call again with `X-Access-Key: ak_...`. Requests are forwarded to your API and `X-Credits-Remaining` counts down. If your API errors, the credit isn't used.
-4. Optional: a secret header so only Swap Ripper can reach your API, a public directory listing, and test mode.
+4. Optional: a secret header so only Swap Ripper can reach your API, a public directory listing (shown after your first sale), and test mode. A pack is paid in one payment, so it can cost at most $1,000.
 </details>
 
 <details>
