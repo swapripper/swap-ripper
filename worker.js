@@ -4507,7 +4507,7 @@ async function quoteFromText(c, a) {
 async function getPrices(c, a) {
   const all = await getTokens(c);
   let syms = a.symbols;
-  if (typeof syms === "string") syms = syms.split(",");
+  if (syms != null && !Array.isArray(syms)) syms = String(syms).split(","); // a string, or any single value
   syms = (syms || []).map((x) => String(x).trim().toUpperCase()).filter(Boolean);
   const ch = normChain(a.chain);
   const rows = all.filter((t) => (!syms.length || syms.includes(String(t.symbol).toUpperCase()) ||
@@ -5055,7 +5055,8 @@ const publicTools = (c) => {
 
 // ------------------------------------------------------------------ MCP JSON-RPC
 async function handleRpc(msg, c) {
-  const { id, method, params = {} } = msg || {};
+  const { id, method } = msg || {};
+  const params = msg && msg.params && typeof msg.params === "object" && !Array.isArray(msg.params) ? msg.params : {}; // null or junk params -> {}
   const isNote = id === undefined || id === null;
   const ok = (result) => ({ jsonrpc: "2.0", id, result });
   const err = (code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
