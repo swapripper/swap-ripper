@@ -17,7 +17,10 @@ amt="3"; r=await call(P,"create_swap",{...args,amount:"3"}); let s=r.structuredC
 ck("$3 goes through automatically", s && !s.approval_required && s.wallet_link && !/Owner approval/.test(s.next_steps.join(" ")), JSON.stringify(r).slice(0,300));
 amt="10"; r=await call(P,"create_swap",{...args,amount:"10"}); s=r.structuredContent;
 ck("$10 needs owner approval", s && s.approval_required===true && s.approval.auto_approve_limit_usd===5, JSON.stringify(r).slice(0,300));
-ck("agent told not to send", s && /Do NOT send funds yourself/.test(s.next_steps[0]) && s.deposit_tx===null);
+ck("agent can't pay on its own", s && /can't complete it yourself/.test(s.next_steps[0]) && s.deposit_tx===null && !s.deposit_address && !s.deposit_memo && /^apr_[a-z0-9]{20}$/.test(s.payment_ref), JSON.stringify(s).slice(0,400));
+r=await call(P,"get_swap_status",{payment_ref:s.payment_ref}); const st=r.structuredContent;
+ck("status works with payment_ref, no deposit address leaked", st && st.final===false && !r.isError && !JSON.stringify(st).includes("0x2222222222222222222222222222222222222222"), JSON.stringify(r).slice(0,300));
+r=await call(P,"get_swap_status",{payment_ref:"apr_aaaaaaaaaaaaaaaaaaaa"}); ck("unknown payment_ref refused", r.isError===true);
 const page=await (await worker.fetch(new Request(s.wallet_link),env,ctx)).text();
 ck("approval page explains why", page.includes("Your approval is needed"));
 r=await call("/mcp","create_spending_policy",{max_per_payment_usd:50,max_per_day_usd:200});

@@ -122,6 +122,7 @@ function cfg(env) {
     ledgerUrl: /^https:\/\/[^\s"'<>]+$/.test(String(env.LEDGER_URL || "")) ? String(env.LEDGER_URL) : "",
     trezorUrl: /^https:\/\/[^\s"'<>]+$/.test(String(env.TREZOR_URL || "")) ? String(env.TREZOR_URL) : "",
     origin: "",
+    waitUntil: null,
   };
 }
 
@@ -1665,13 +1666,25 @@ async function routeSwap(c, a, src, dst, units, recipient, refund, usd, exactOut
     if (wl) {
       out.wallet_link = wl;
       if (needsOk) {
+        // The agent must not be able to pay on its own: it gets a payment_ref to track the payment, never the deposit address.
+        const ref = await saveApprovalRef(c, out);
+        if (!ref) throw new UserError("This payment needs the owner's approval, but it couldn't be set up safely right now. Try again shortly.");
         out.approval = { reason: `Your owner approves payments over $${th} themselves.`, auto_approve_limit_usd: th, payment_usd: +(Number(usd) || 0).toFixed(2) };
-        out.deposit_tx = null;
+        const hasAlert = !!(out._policy && out._policy.approval_webhook);
+        const alerted = hasAlert ? await notifyApproval(c, out._policy, { ...out }, Number(usd) || 0) : false;
+        if (hasAlert) out.approval.alert_sent = alerted;
+        out.payment_ref = ref;
+        delete out.deposit_address; delete out.deposit_memo; out.deposit_tx = null;
+        if (alerted) delete out.wallet_link; // the link went straight to the owner; the agent never sees it
+        const wait = `Then call get_swap_status with payment_ref='${ref}' (wait_seconds=25) to see when it's paid.`;
         out.next_steps = [
-          `Owner approval needed: this payment (~$${(Number(usd) || 0).toFixed(2)}) is over the owner's $${th} auto-approve limit. Do NOT send funds yourself.`,
-          "Give the user wallet_link. They review the amount and recipient and approve it in their own wallet.",
-          "Then call get_swap_status with this deposit_address (wait_seconds=25) to see when it's paid.",
+          `Owner approval needed: this payment (~$${(Number(usd) || 0).toFixed(2)}) is over the owner's $${th} auto-approve limit. You can't complete it yourself.`,
+          alerted
+            ? "The approval link was sent straight to the owner's alert URL. Tell the user the payment is waiting for their approval."
+            : (hasAlert ? "The owner's alert couldn't be delivered. " : "") + "Give the user wallet_link. They review the amount and recipient and approve it in their own wallet.",
+          wait,
         ];
+        out.receipt_hint = `After it completes, get_receipt with payment_ref='${ref}' returns a signed, verifiable receipt.`;
       } else if (Array.isArray(out.next_steps)) out.next_steps.splice(1, 0, "No wallet connected? Give the user wallet_link. They open it, scan the QR code or tap 'Open in wallet', and approve the exact payment in their own wallet.");
     } else if (needsOk) {
       throw new UserError("This payment needs the owner's approval, but an approval link couldn't be created. Try again shortly.");
@@ -1746,7 +1759,10 @@ async function routeSwapCore(c, a, src, dst, units, recipient, refund, usd, exac
       out = depositReply(c, a, src, dst, q, recipient, refund); out.route = "best_price";
     }
     if (choice) out.route_choice = choice;
-    if (pol && pol.p.approve_above_usd != null) Object.defineProperty(out, "_approveAbove", { value: pol.p.approve_above_usd, enumerable: false });
+    if (pol && pol.p.approve_above_usd != null) {
+      Object.defineProperty(out, "_approveAbove", { value: pol.p.approve_above_usd, enumerable: false });
+      Object.defineProperty(out, "_policy", { value: pol.p, enumerable: false });
+    }
     await recordPolicySpend(c, pol, Number(usd) || 0, out, !!a.test);
     await rememberDeposit(c, out, { test: !!a.test, exactOutput, exactText: exactOutput ? `${fmtUnits(units, dst.decimals)} ${dst.symbol} on ${dst.blockchain}` : null, invoice: a.invoice || null });
     if (a.invoice) out.invoice_id = a.invoice;
@@ -2088,6 +2104,13 @@ async function createSpendingPolicy(c, a) {
     if (!(approveAbove >= 0)) throw new UserError("approve_above_usd must be 0 or more (0 = you approve every payment yourself).");
     if (approveAbove >= perPay) approveAbove = null; // at or above the per-payment cap it would never apply
   }
+  const approvalWebhook = a.approval_webhook_url ? checkWebhookUrl(a.approval_webhook_url) : null;
+  if (approvalWebhook) checkNtfyTopic(approvalWebhook);
+  if (approvalWebhook && approveAbove == null) {
+    if (a.approve_above_usd == null || a.approve_above_usd === "") approveAbove = 0;
+    else throw new UserError(`approve_above_usd ($${a.approve_above_usd}) is at or above max_per_payment_usd ($${perPay}), so no payment would ever need approval and the alert URL would never be used. Lower approve_above_usd or leave out approval_webhook_url.`);
+  }
+  const approvalSecret = approvalWebhook ? randId("whsec_", 24) : null;
   const chains = listArg(a.allowed_chains).map(normChain);
   const tokens = listArg(a.allowed_tokens).map((x) => x.toUpperCase());
   const recipients = listArg(a.allowed_recipients);
@@ -2095,6 +2118,7 @@ async function createSpendingPolicy(c, a) {
   const id = randId("pol_", 14), adminKey = randId("adm_", 24);
   const pol = { id, label: a.label ? String(a.label).slice(0, 60) : null, max_per_payment_usd: perPay, max_per_day_usd: perDay,
     allowed_chains: chains, allowed_tokens: tokens, allowed_recipients: recipients, enabled: true, approve_above_usd: approveAbove,
+    approval_webhook: approvalWebhook, approval_webhook_secret: approvalSecret,
     created_at: new Date().toISOString(), expires_at: new Date(Date.now() + days * 864e5).toISOString(), admin_hash: await sha256hex(adminKey) };
   await c.kv.put(`pol:${id}`, JSON.stringify(pol), { expirationTtl: (days + 30) * 86400 });
   track(c, "policies_created");
@@ -2105,11 +2129,18 @@ async function createSpendingPolicy(c, a) {
     agent_rest_base: `${c.origin}/api/p/${id}/`,
     admin_key: adminKey,
     limits: publicPolicy(pol),
+    approval_alerts: approvalWebhook ? {
+      url: approvalWebhook,
+      secret: approvalSecret,
+      how_it_works: "When a payment exceeds approve_above_usd, Swap Ripper sends the one-tap approval link to this URL only; your agent never receives it or the deposit address. Works directly with ntfy.sh (free mobile push), Discord, Slack, or any https webhook (generic webhooks are signed with X-SwapRipper-Signature: sha256=HMAC-SHA256).",
+      safety: `Keep this URL private: anyone who knows it can read your alerts, and on ntfy.sh anyone who knows the topic can also post fake ones. Only approve links that start with ${c.origin}/w/.`,
+    } : undefined,
     how_to_use: [
       "Give your agent ONLY agent_mcp_url (instead of the normal /mcp URL). Every swap and payment through it is checked against these limits first.",
       "Keep admin_key private: it's the only way to see the spending log and to switch spending off (set_policy_enabled). It is shown once and cannot be recovered.",
       "Swap Ripper never holds funds: limits work by refusing to create payment instructions that break the rules.",
-      ...(approveAbove != null ? [`Payments up to $${approveAbove} go through automatically. Above that, your agent isn't given ready-to-send instructions: it gets a wallet_link for you to review and approve in your own wallet.`] : []),
+      ...(approveAbove != null && approvalWebhook ? [`Payments up to $${approveAbove} go through automatically. Above that, the approval link goes only to your alert URL: your agent gets no deposit address or link, so it can't complete the payment without you.`] : []),
+      ...(approveAbove != null && !approvalWebhook ? [`Payments up to $${approveAbove} go through automatically. Above that, your agent gets no deposit address, only a wallet_link to hand to you. Without an alert URL this relies on the agent passing the link on: add approval_webhook_url for approval your agent can't skip.`] : []),
     ],
   };
 }
@@ -2117,7 +2148,76 @@ function publicPolicy(p) {
   return { label: p.label, max_per_payment_usd: p.max_per_payment_usd, max_per_day_usd: p.max_per_day_usd,
     allowed_chains: p.allowed_chains.length ? p.allowed_chains : "any", allowed_tokens: p.allowed_tokens.length ? p.allowed_tokens : "any",
     allowed_recipients: p.allowed_recipients.length ? p.allowed_recipients : "any",
-    you_approve_above_usd: p.approve_above_usd ?? null, enabled: p.enabled, expires_at: p.expires_at };
+    you_approve_above_usd: p.approve_above_usd ?? null, approval_alerts_enabled: !!p.approval_webhook, enabled: p.enabled, expires_at: p.expires_at };
+}
+// ntfy.sh topics are public: anyone who knows the name can read alerts and post fake ones. Require a long, unguessable topic.
+function checkNtfyTopic(url) {
+  const u = new URL(url), h = u.hostname.toLowerCase();
+  if (h !== "ntfy.sh" && !h.endsWith(".ntfy.sh")) return;
+  const topic = u.pathname.replace(/^\/+|\/+$/g, "");
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(topic))
+    throw new UserError(`ntfy.sh topics are public: anyone who knows the name can read your alerts or send fake ones. Use a long random topic (20+ letters and numbers), e.g. https://ntfy.sh/${randId("sr-", 24)}`);
+}
+// Approval-required payments: the agent gets this reference instead of the deposit address.
+const APR_ID = /^apr_[a-z0-9]{20}$/;
+async function saveApprovalRef(c, out) {
+  if (!c.kv) return null;
+  const id = randId("apr_", 20);
+  try { await c.kv.put(`apr:${id}`, JSON.stringify({ d: out.deposit_address, m: out.deposit_memo || null, r: out.route || null }), { expirationTtl: 30 * 86400 }); }
+  catch { return null; }
+  return id;
+}
+async function withPaymentRef(c, a) {
+  if (!a.payment_ref) return a;
+  const ref = String(a.payment_ref).trim();
+  if (!APR_ID.test(ref)) throw new UserError("payment_ref looks wrong (it starts with 'apr_').");
+  const raw = c.kv ? await c.kv.get(`apr:${ref}`) : null;
+  if (!raw) throw new UserError("payment_ref not found (references last 30 days).");
+  const v = JSON.parse(raw);
+  return { ...a, deposit_address: v.d, deposit_memo: v.m || undefined, route: a.route || (v.r === "fast" ? "fast" : undefined), _hideDep: true };
+}
+// Push-to-phone / webhook approval alerts when an agent hits a payment above approve_above_usd.
+// Formats natively for ntfy.sh (free mobile push), Discord, Slack, or signed generic HTTPS webhooks.
+async function notifyApproval(c, p, out, usd) {
+  if (!p || !p.approval_webhook || !out || !out.wallet_link) return false;
+  let u; try { u = new URL(p.approval_webhook); } catch { return false; }
+  const h = u.hostname.toLowerCase();
+  const who = p.label || "Your AI agent";
+  const chainName = CHAIN_NAMES[out.deposit_chain] || out.deposit_chain;
+  const rt = out.receive_token || {};
+  const receives = out.recipient_receives_exactly || (out.estimated_amount_out ? `${out.estimated_amount_out} ${rt.symbol || ""} on ${CHAIN_NAMES[rt.chain] || rt.chain || ""}` : "");
+  const usdStr = `$${(Number(usd) || 0).toFixed(2)}`;
+  const tag = out.test ? "[TEST] " : "";
+  const summary = `${tag}${who} wants to pay ${out.send_exactly} ${out.send_token && out.send_token.symbol} (~${usdStr}) on ${chainName}` +
+    (receives ? ` -> ${receives}` : "") + (out.recipient ? ` to ${out.recipient}` : "") + "." +
+    ` Only approve links that start with ${c.origin}/w/.`;
+  let body, hdrs = { "User-Agent": "SwapRipper-Alert/1" };
+  if (h === "ntfy.sh" || h.endsWith(".ntfy.sh")) {
+    body = summary;
+    hdrs = { ...hdrs, "Content-Type": "text/plain; charset=utf-8", "Title": `${tag}Approve ${usdStr} agent payment`,
+      "Click": out.wallet_link, "Actions": `view, Approve in wallet, ${out.wallet_link}`, "Priority": "4", "Tags": "money_with_wings" };
+  } else if ((h === "discord.com" || h === "discordapp.com") && u.pathname.startsWith("/api/webhooks/")) {
+    body = JSON.stringify({ content: `**${tag}Approve ${usdStr} payment**\n${summary}\nApprove in your wallet: ${out.wallet_link}` });
+    hdrs = { ...hdrs, "Content-Type": "application/json" };
+  } else if (h === "hooks.slack.com") {
+    body = JSON.stringify({ text: `*${tag}Approve ${usdStr} payment*\n${summary}\n<${out.wallet_link}|Open one-tap approval page>` });
+    hdrs = { ...hdrs, "Content-Type": "application/json" };
+  } else {
+    body = JSON.stringify({ event: "approval.required", test: !!out.test, policy_id: p.id, policy_label: p.label || null,
+      payment_usd: +(Number(usd) || 0).toFixed(2), auto_approve_limit_usd: p.approve_above_usd,
+      send_exactly: out.send_exactly, send_token: out.send_token, deposit_chain: out.deposit_chain,
+      receives: receives || null, recipient: out.recipient || null, deposit_address: out.deposit_address,
+      deadline: out.deadline || null, wallet_link: out.wallet_link, sent_at: new Date().toISOString() });
+    const sig = p.approval_webhook_secret ? await hmacWithKey(p.approval_webhook_secret, body) : null;
+    hdrs = { "Content-Type": "application/json", "User-Agent": "SwapRipper-Webhook/1", "X-SwapRipper-Event": "approval.required",
+      ...(sig ? { "X-SwapRipper-Signature": `sha256=${sig}` } : {}) };
+  }
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const r = await fetch(p.approval_webhook, { method: "POST", signal: ctl.signal, redirect: "manual", headers: hdrs, body });
+    if (r.status >= 200 && r.status < 300) { track(c, "approval_alerts_sent"); return true; }
+    return false;
+  } catch { return false; } finally { clearTimeout(t); }
 }
 async function enforcePolicy(c, a, src, dst, recipient, usd) {
   if (!a.policy_id) return null;
@@ -2160,6 +2260,7 @@ async function policyStatus(c, a) {
   if (a.admin_key) {
     if ((await sha256hex(String(a.admin_key))) !== p.admin_hash) throw new UserError("admin_key is wrong");
     out.log = JSON.parse((await c.kv.get(`plog:${p.id}`)) || "[]");
+    out.approval_webhook_url = p.approval_webhook || null;
   }
   return out;
 }
@@ -3426,13 +3527,14 @@ async function checkPayment(c, a) {
   return result;
 }
 async function getReceipt(c, a) {
+  a = await withPaymentRef(c, a);
   const dep = String(a.deposit_address || "").trim();
-  if (!dep) throw new UserError("deposit_address is required");
+  if (!dep) throw new UserError("deposit_address (or payment_ref) is required");
   let rec = null;
   if (c.kv) { try { rec = JSON.parse((await c.kv.get(`dep:${dep}`)) || "null"); } catch { rec = null; } }
   if (!rec) throw new UserError("No Swap Ripper payment found with that deposit_address (receipts are issued only for swaps and payments made through Swap Ripper, for 120 days).");
   const st = await fetchStatus(c, { deposit_address: dep, deposit_memo: a.deposit_memo || (rec && rec.deposit_memo) || undefined, route: rec && rec.route === "fast" ? "fast" : undefined });
-  if (st.status !== "SUCCESS") return { deposit_address: dep, status: st.status, final: st.final, message: st.final ? "This payment didn't complete, so there is no receipt. See status for details." : "Not complete yet. Receipts are issued once status is SUCCESS. Try get_swap_status with wait_seconds=25." };
+  if (st.status !== "SUCCESS") return { deposit_address: a._hideDep ? undefined : dep, payment_ref: a._hideDep ? a.payment_ref : undefined, status: st.status, final: st.final, message: st.final ? "This payment didn't complete, so there is no receipt. See status for details." : "Not complete yet. Receipts are issued once status is SUCCESS. Try get_swap_status with wait_seconds=25." };
   const receipt = {
     issuer: "Swap Ripper", version: 1, deposit_address: dep, route: (rec && rec.route) || st.route || "best_price", status: "SUCCESS",
     paid_amount: st.amount_in ?? (rec && rec.send && rec.send.amount) ?? null, paid_token: rec && rec.send && rec.send.token ? `${rec.send.token.symbol}@${rec.send.token.chain}` : null,
@@ -3456,6 +3558,13 @@ async function getReceipt(c, a) {
   }
   return out;
 }
+function safeEq(a, b) {
+  const x = String(a ?? ""), y = String(b ?? "");
+  if (x.length !== y.length) return false;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return diff === 0;
+}
 async function verifyReceipt(c, a) {
   let r = a.receipt;
   if (typeof r === "string") { try { r = JSON.parse(r); } catch { throw new UserError("receipt must be the receipt object (or its JSON)"); } }
@@ -3464,7 +3573,7 @@ async function verifyReceipt(c, a) {
   const out = {};
   if (a.signature) {
     const good = await hmacHex(c.receiptSecret, canon(r));
-    out.signature_valid = good === String(a.signature).trim().toLowerCase();
+    out.signature_valid = safeEq(good, String(a.signature).trim().toLowerCase());
   }
   if (pqIn) {
     const k = await pqKeys(c);
@@ -3483,8 +3592,10 @@ function checkWebhookUrl(u) {
   let x; try { x = new URL(String(u)); } catch { throw new UserError("webhook_url must be a full https:// URL"); }
   if (x.protocol !== "https:") throw new UserError("webhook_url must use https://");
   const h = x.hostname.toLowerCase();
-  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(":") || h.startsWith("["))
+  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".localhost") || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(":") || h.startsWith("["))
     throw new UserError("webhook_url must be a public hostname (no IP addresses or localhost)");
+  if (h.endsWith("workers.dev") && h.startsWith("swap-ripper.")) throw new UserError("webhook_url can't point back at Swap Ripper");
+  if (x.username || x.password) throw new UserError("don't put credentials in webhook_url");
   return x.toString();
 }
 async function hmacWithKey(key, msg) {
@@ -3782,7 +3893,7 @@ async function handleGateway(request, url, c) {
   if (Math.random() < 0.25) { // sampled (x4) to save KV writes; calls_served is approximate
     try {
       const sk = `pwstats:${pw.id}`; const stt = JSON.parse((await c.kv.get(sk)) || '{"packs":0,"calls_sold":0,"calls_served":0,"revenue":0}');
-      stt.calls_served += 4; if (PENDING) PENDING(c.kv.put(sk, JSON.stringify(stt))); else await c.kv.put(sk, JSON.stringify(stt));
+      stt.calls_served += 4; if (c.waitUntil) c.waitUntil(c.kv.put(sk, JSON.stringify(stt))); else await c.kv.put(sk, JSON.stringify(stt));
     } catch { /* ignore */ }
   }
   const rh = new Headers(cors);
@@ -4117,11 +4228,9 @@ function buttonSvg(label) {
 }
 
 // ---- anonymous usage counters (per day, counts only; no IPs or addresses stored)
-let PENDING = null; // set per request to ctx.waitUntil
-// Business events are always counted; high-volume events are sampled (1 in 4, weighted) to save KV writes.
 // Money events are counted exactly. High-volume events (agent connections, page views) are sampled 1 in 10,
 // everything else 1 in 4: the free tier allows only 1,000 storage writes a day.
-const TRACK_ALWAYS = /^(swaps_|fast_swaps|paywall|policies_|webhooks_|links_created|pay_requests|x402_funds)/;
+const TRACK_ALWAYS = /^(swaps_|fast_swaps|paywall|policies_|webhooks_|approval_alerts_|links_created|pay_requests|x402_funds)/;
 const TRACK_HIGH = /^(mcp_connects|view:|rest:payany$|connect:)/;
 function track(c, event) {
   if (!c.kv) return;
@@ -4137,7 +4246,7 @@ function track(c, event) {
       await c.kv.put(k, JSON.stringify(cur), { expirationTtl: 60 * 60 * 24 * 400 });
     } catch { /* never break requests */ }
   })();
-  if (PENDING) PENDING(job);
+  if (c.waitUntil) c.waitUntil(job);
 }
 
 async function usageStats(c, days = 14) {
@@ -4194,7 +4303,7 @@ function noteClient(c, kind, name) {
       await c.kv.put(k, JSON.stringify(cur), { expirationTtl: 60 * 60 * 24 * 400 });
     } catch { /* never break requests */ }
   })();
-  if (PENDING) PENDING(job);
+  if (c.waitUntil) c.waitUntil(job);
 }
 
 // ---- referral stats (optional Workers KV binding named STATS)
@@ -4268,7 +4377,8 @@ const pick = (q) => ({
 });
 
 async function swapStatus(c, a) {
-  if (!a.deposit_address) throw new UserError("deposit_address is required");
+  a = await withPaymentRef(c, a);
+  if (!a.deposit_address) throw new UserError("deposit_address (or payment_ref) is required");
   const wait = Math.min(Math.max(Number(a.wait_seconds) || 0, 0), 25);
   const until = Date.now() + wait * 1000;
   let res = await fetchStatus(c, a);
@@ -4444,8 +4554,6 @@ const TOOLS = [
       speed: SPEED,
       request_id: REQUEST_ID,
       test: TEST,
-      request_id: REQUEST_ID,
-      test: TEST,
       referrer: REFERRER,
     } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -4482,8 +4590,9 @@ const TOOLS = [
     name: "get_receipt",
     title: "Signed receipt for a completed payment",
     description: "Get a clean, digitally signed receipt for a completed swap or payment: what was paid, what was received, by whom, on which chains, with transaction hashes and the fee. Share it with your owner, a seller or another agent; anyone can confirm it's genuine with verify_receipt.",
-    inputSchema: { type: "object", required: ["deposit_address"], properties: {
+    inputSchema: { type: "object", properties: {
       deposit_address: { type: "string", description: "The deposit_address of the swap or payment." },
+      payment_ref: { type: "string", description: "Use instead of deposit_address when the reply gave a payment_ref (payments waiting for owner approval)." },
       deposit_memo: { type: "string", description: "deposit_memo, if one was returned." },
       quantum_safe: { type: "boolean", description: "Also add a quantum-safe ML-DSA (NIST FIPS 204) signature that anyone can verify offline with Swap Ripper's published public key." },
     } },
@@ -4578,6 +4687,7 @@ const TOOLS = [
       max_per_payment_usd: { type: "number", description: "Largest single payment allowed, in USD, e.g. 20." },
       max_per_day_usd: { type: "number", description: "Total allowed per UTC day, in USD, e.g. 100." },
       approve_above_usd: { type: "number", description: "Optional. Payments up to this amount go through automatically; above it the agent only gets a wallet_link for the owner to approve on their phone. 0 = approve every payment yourself." },
+      approval_webhook_url: { type: "string", description: "Optional https URL pushed whenever owner approval is needed (works directly with ntfy.sh for free phone push alerts, Discord, Slack, or any signed https webhook)." },
       allowed_chains: { description: "Optional list of chains money may move on, e.g. ['base','solana']. Empty = any.", anyOf: [{ type: "array", items: { type: "string" } }, { type: "string" }] },
       allowed_tokens: { description: "Optional list of tokens the agent may send, e.g. ['USDC']. Empty = any.", anyOf: [{ type: "array", items: { type: "string" } }, { type: "string" }] },
       allowed_recipients: { description: "Optional list of addresses the agent may pay. Empty = any.", anyOf: [{ type: "array", items: { type: "string" } }, { type: "string" }] },
@@ -4623,8 +4733,6 @@ const TOOLS = [
       speed: SPEED,
       request_id: REQUEST_ID,
       test: TEST,
-      request_id: REQUEST_ID,
-      test: TEST,
       referrer: REFERRER,
     } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -4653,8 +4761,9 @@ const TOOLS = [
     name: "get_swap_status",
     title: "Track a swap (can wait for you)",
     description: "Check a swap by deposit address. Set wait_seconds (up to 25) and the server waits for the status to change before answering, so you need fewer calls. Statuses: PENDING_DEPOSIT, PROCESSING, SUCCESS, INCOMPLETE_DEPOSIT, REFUNDED, FAILED. `final=true` means done.",
-    inputSchema: { type: "object", required: ["deposit_address"], properties: {
+    inputSchema: { type: "object", properties: {
       deposit_address: { type: "string", description: "deposit_address returned by create_swap or pay_exact." },
+      payment_ref: { type: "string", description: "Use instead of deposit_address when the reply gave a payment_ref (payments waiting for owner approval)." },
       deposit_memo: { type: "string", description: "deposit_memo, if one was returned." },
       wait_seconds: { type: "integer", description: "0-25. Server-side wait for a status change (long-poll)." },
       route: { type: "string", enum: ["best_price", "fast"], description: "Pass 'fast' if the swap was created with speed='fast' (the reply says route='fast')." },
@@ -4739,9 +4848,9 @@ const CORE = {
     keep: ["from_token", "from_chain", "to_token", "to_chain", "amount"],
     over: { from_token: "Token you send, e.g. 'USDC', 'ETH', 'BTC'.", from_chain: "Its chain, e.g. 'solana', 'base'.", to_token: "Token to receive.", to_chain: "Chain to receive on.", amount: "Amount of from_token as a decimal, e.g. '25'." } },
   get_swap_status: { d: "Use after funds are sent (or a wallet_link is shared) to track the payment. wait_seconds up to 25 waits on the server for a change. Done when final=true. Next: get_receipt.",
-    keep: ["deposit_address", "deposit_memo", "wait_seconds", "route"], over: { route: "Copy the route value from the pay reply if it says 'fast'." } },
+    keep: ["deposit_address", "payment_ref", "deposit_memo", "wait_seconds", "route"], over: { route: "Copy the route value from the pay reply if it says 'fast'.", payment_ref: "Use instead of deposit_address if the pay reply gave a payment_ref." } },
   get_receipt: { d: "Use when a payment is complete and you need proof: a signed receipt with amounts, chains, transaction hashes and the fee, to show your owner or the other party. Add quantum_safe=true for a post-quantum signature anyone can verify offline.",
-    keep: ["deposit_address", "deposit_memo", "quantum_safe"], over: { quantum_safe: "true = add a quantum-safe signature anyone can verify offline." } },
+    keep: ["deposit_address", "payment_ref", "deposit_memo", "quantum_safe"], over: { payment_ref: "Use instead of deposit_address if the pay reply gave a payment_ref.", quantum_safe: "true = add a quantum-safe signature anyone can verify offline." } },
   create_payment_link: { d: "Use when YOU want to get paid: creates a payment link that is also an invoice. The payer can use any coin on any chain; you receive exactly the token you choose. Next: share the link, then check_payment.",
     keep: ["token", "chain", "amount", "recipient", "label", "test", "webhook_url"],
     over: { webhook_url: "Optional https URL that gets a signed POST when it's paid.", test: "true = test invoice, no real money." } },
@@ -4754,9 +4863,10 @@ const CORE = {
     over: { pay_with_token: "Token you will pay with, e.g. 'USDC'.", pay_with_chain: "Chain you pay from, e.g. 'solana'.", refund_address: "Your address on the paying chain, for refunds.", request_id: "Your own unique ID; retries never pay twice." } },
   access_status: { d: "Use to see how many paid calls an access_key has left. It activates packs automatically once they're paid.",
     keep: ["access_key"], over: { access_key: "The access_key from buy_access." } },
-  create_spending_policy: { d: "Use when a human owner wants limits on an agent: max per payment, max per day, and optional approval above an amount. Returns a locked connection URL to give the agent.",
-    keep: ["max_per_payment_usd", "max_per_day_usd", "approve_above_usd", "allowed_chains", "allowed_tokens", "allowed_recipients", "label"],
-    over: { approve_above_usd: "Optional. Above this amount the owner must approve each payment in their wallet. 0 = approve every payment." } },
+  create_spending_policy: { d: "Use when a human owner wants limits on an agent: max per payment, max per day, and optional phone approval above an amount. Returns a locked connection URL to give the agent.",
+    keep: ["max_per_payment_usd", "max_per_day_usd", "approve_above_usd", "approval_webhook_url", "allowed_chains", "allowed_tokens", "allowed_recipients", "label"],
+    over: { approve_above_usd: "Optional. Above this amount the owner must approve each payment in their wallet. 0 = approve every payment.",
+      approval_webhook_url: "Optional https alert URL (ntfy.sh phone push, Discord, Slack, or webhook) sent when approval is needed." } },
 };
 const slimTool = (name) => {
   const { run, ...t } = TOOL_MAP[name], k = CORE[name], src = t.inputSchema || { type: "object" };
@@ -4883,8 +4993,32 @@ function openapi(origin) {
       "/api/compare": post("compareQuotes", "Compare up to 10 routes", t("compare_quotes")),
       "/api/payany": post("payAnything", "Pay ANY payment request (x402, Solana Pay, EIP-681, BIP21, payment link, plain text) with any token", t("pay")),
       "/api/x402": post("fundX402", "Decode an HTTP 402 (x402) invoice and fund your wallet on its chain from any chain", t("fund_x402")),
+      "/api/gas": post("refuelGas", "Get native gas on any supported chain, paid with any token", t("refuel_gas")),
+      "/api/link": { get: { operationId: "createPaymentLink", summary: "Create a shareable 'pay me in any crypto' link and trackable invoice",
+        parameters: [q("token", true), q("chain", false), q("recipient", true), q("amount", false), q("label", false), q("test", false), q("webhook_url", false), q("referrer", false)],
+        responses: { 200: { description: "Payment link" } } },
+        ...post("createPaymentLinkPost", "Create a shareable payment link and trackable invoice", t("create_payment_link")) },
+      "/api/invoice": { get: { operationId: "checkPayment", summary: "Check whether an invoice has been paid",
+        parameters: [q("invoice_id", true)], responses: { 200: { description: "Invoice status" } } } },
+      "/api/receipt": { get: { operationId: "getReceipt", summary: "Get a digitally signed receipt for a completed payment",
+        parameters: [q("deposit_address", true), q("deposit_memo", false), q("quantum_safe", false, "true to include an ML-DSA-44 signature")],
+        responses: { 200: { description: "Signed receipt" } } } },
+      "/api/verify": post("verifyReceipt", "Verify a signed Swap Ripper receipt", t("verify_receipt")),
+      "/api/limits": post("createSpendingPolicy", "Create spending limits and a policy-locked URL for an agent", t("create_spending_policy")),
+      "/api/policy": { get: { operationId: "policyStatus", summary: "Check a spending policy's limits and today's spend",
+        parameters: [q("policy_id", true), q("admin_key", false)], responses: { 200: { description: "Policy status" } } } },
+      "/api/policy_enabled": post("setPolicyEnabled", "Switch an agent's spending policy on or off", t("set_policy_enabled")),
+      "/api/paywall": post("createPaywall", "Put a no-code paywall in front of any https API", t("create_paywall")),
+      "/api/paywalls": { get: { operationId: "findPaywalls", summary: "Search the public directory of paywalled APIs",
+        parameters: [q("query", false)], responses: { 200: { description: "Paywalls" } } } },
+      "/api/buy": post("buyAccess", "Buy a pack of calls for a paywalled API", t("buy_access")),
+      "/api/access": { get: { operationId: "accessStatus", summary: "Check remaining credits on an access key",
+        parameters: [q("access_key", true)], responses: { 200: { description: "Access status" } } } },
+      "/api/paywall_stats": { get: { operationId: "paywallStats", summary: "View sales and usage stats for a paywall (requires admin_key)",
+        parameters: [q("paywall_id", true), q("admin_key", true)], responses: { 200: { description: "Paywall stats" } } } },
+      "/api/paywall_enabled": post("setPaywallEnabled", "Switch a paywall on or off, or change directory listing", t("set_paywall_enabled")),
       "/api/status": { get: { operationId: "getSwapStatus", summary: "Swap status (optional long-poll)",
-        parameters: [q("deposit_address", true), q("deposit_memo", false), q("wait_seconds", false, "0-25 server-side wait")], responses: { 200: { description: "Status" } } } },
+        parameters: [q("deposit_address", true), q("deposit_memo", false), q("wait_seconds", false, "0-25 server-side wait"), q("route", false, "best_price or fast")], responses: { 200: { description: "Status" } } } },
       "/api/prices": { get: { operationId: "getPrices", summary: "Free multi-chain token prices",
         parameters: [q("symbols", false, "Comma-separated, e.g. BTC,ETH,SOL"), q("chain", false)], responses: { 200: { description: "Prices" } } } },
       "/api/tokens": { get: { operationId: "searchTokens", summary: "Search supported tokens",
@@ -4958,11 +5092,13 @@ const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" wi
 
 function serverJson(origin) {
   return {
-    $schema: "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+    $schema: "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
     name: "io.github.swapripper/swap-ripper",
     title: "Swap Ripper",
-    description: "Cross-chain token swaps across 25+ blockchains for AI agents. Non-custodial, no API key.",
+    description: "Payments for AI agents in any coin: pay bills, get paid, one-tap approval, quantum-safe receipts.",
     version: VERSION,
+    repository: { url: "https://github.com/swapripper/swap-ripper", source: "github" },
+    websiteUrl: origin,
     icons: [{ src: `${origin}/icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] }],
     remotes: [{ type: "streamable-http", url: `${origin}/mcp` }],
   };
@@ -5079,7 +5215,7 @@ footer a{color:var(--soft)}
 
 <div class="demo" aria-live="polite">
 <h2>Hand it any bill</h2>
-<p>Paste a payment request in any format and see what Swap Ripper understands. This is a live call; nothing is paid.</p>
+<p>Paste a payment request in any format to see what Swap Ripper understands, or run a live 15-second test payment (no wallet, no real money).</p>
 <label for="bill" class="small" style="color:#8F9BBA">Payment request</label>
 <textarea id="bill" spellcheck="false">send 20 USDC to 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 on base</textarea>
 <div class="chips" role="group" aria-label="Examples">
@@ -5089,7 +5225,7 @@ footer a{color:var(--soft)}
 <button class="chip" type="button" data-v="bitcoin:bc1qm34lsc65zpw79lxes69zkqmk6ee3ewf0j77s3h?amount=0.0005">Bitcoin link</button>
 <button class="chip" type="button" data-v='{"x402Version":2,"accepts":[{"scheme":"exact","network":"eip155:8453","amount":"10000","asset":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","payTo":"0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"}]}'>HTTP 402 invoice</button>
 </div>
-<button class="btn go" id="read" type="button">Read this bill</button>
+<div class="actions"><button class="btn go" id="read" type="button">Read this bill</button><button class="btn plain" id="trytest" type="button" style="color:#E7ECF7;border-color:#33456F">Run 15s test payment</button></div>
 <div class="result" id="result"></div>
 </div>
 </div>
@@ -5231,11 +5367,14 @@ ra.addEventListener("input",()=>{const v=ra.value.trim().toLowerCase().replace(/
 document.getElementById("refcopy").onclick=async(e)=>{try{await navigator.clipboard.writeText(ru.textContent);e.target.textContent="Copied";setTimeout(()=>e.target.textContent="Copy",1500);}catch{}};
 document.getElementById("copy").onclick=async(e)=>{try{await navigator.clipboard.writeText(document.getElementById("mcpurl").textContent);e.target.textContent="Copied";setTimeout(()=>e.target.textContent="Copy",1500);}catch{}};
 const esc=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const bill=document.getElementById("bill"), out=document.getElementById("result");
+const bill=document.getElementById("bill"), out=document.getElementById("result"), tryBtn=document.getElementById("trytest");
 const CH={sol:"Solana",base:"Base",eth:"Ethereum",btc:"Bitcoin",arb:"Arbitrum",op:"Optimism",pol:"Polygon",bsc:"BNB Chain",avax:"Avalanche",gnosis:"Gnosis",bera:"Berachain",near:"NEAR",tron:"Tron"};
 const chn=(c)=>CH[c]||c;
+let demoRun=0, demoTimer=null;
+const stopDemo=()=>{demoRun++;if(demoTimer){clearTimeout(demoTimer);demoTimer=null;}if(tryBtn){tryBtn.disabled=false;tryBtn.textContent="Run 15s test payment";}};
 document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{bill.value=b.dataset.v;read();});
 async function read(){
+ stopDemo();
  out.className="result";out.innerHTML='<span style="color:#8F9BBA">Reading…</span>';
  let req=bill.value.trim(); if(req.startsWith("{")){try{req=JSON.parse(req)}catch{}}
  try{
@@ -5249,7 +5388,63 @@ async function read(){
   out.innerHTML='<div class="ok">Understood. Ready to pay with any coin.</div><dl>'+rows.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join("")+'</dl>';
  }catch(e){out.className="result show";out.innerHTML='<div class="bad">Couldn\\'t reach the server. Try again.</div>';}
 }
+async function runTestPay(){
+ stopDemo();
+ const my=demoRun;
+ tryBtn.disabled=true;tryBtn.textContent="Running test…";
+ out.className="result";out.innerHTML='<span style="color:#8F9BBA">Creating a live test payment (no real money)…</span>';
+ let req=bill.value.trim(); if(req.startsWith("{")){try{req=JSON.parse(req)}catch{}}
+ const isSol=typeof req==="string"&&/^solana:|\bon\s+sol(ana)?\b/i.test(req);
+ const payOpts=isSol
+  ?{pay_with_token:"USDC",pay_with_chain:"base",refund_address:"0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",wallet:"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}
+  :{pay_with_token:"SOL",pay_with_chain:"solana",refund_address:"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",wallet:"0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"};
+ try{
+  const j=await (await fetch("/api/payany",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({request:req,...payOpts,test:true})})).json();
+  if(my!==demoRun)return;
+  out.className="result show";
+  if(j.error){out.innerHTML='<div class="bad">'+esc(j.error)+'</div>';stopDemo();return;}
+  if(!j.deposit_address){out.innerHTML='<div class="ok">'+esc(j.message||"No swap needed.")+'</div>';stopDemo();return;}
+  const rows=[
+   ["Agent sends",j.send_exactly+" "+(j.send_token?j.send_token.symbol:"")+" on "+chn(j.deposit_chain)],
+   ["Recipient gets",j.recipient_receives_exactly||(j.estimated_amount_out+" "+(j.receive_token?j.receive_token.symbol:""))],
+   ["Deposit addr",j.deposit_address]
+  ];
+  out.innerHTML='<div class="ok" id="dst">Test mode: 1/3 Waiting for deposit… (completes in ~15s)</div>'+
+   '<dl>'+rows.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join("")+'</dl>'+
+   (j.wallet_link?'<p style="margin:12px 0 0"><a href="'+esc(j.wallet_link)+'" target="_blank" rel="noopener" style="color:#5EEAD4;font-weight:600">Open one-tap approval page (wallet_link) →</a></p>':'')+
+   '<div id="drc" style="margin-top:10px"></div>';
+  const dst=document.getElementById("dst"), drc=document.getElementById("drc");
+  const poll=async()=>{
+   if(my!==demoRun)return;
+   try{
+    const s=await (await fetch("/api/status?"+new URLSearchParams({deposit_address:j.deposit_address}))).json();
+    if(my!==demoRun)return;
+    if(s.status==="PROCESSING"){dst.textContent="Test mode: 2/3 Deposit received, delivering…";}
+    if(s.status==="SUCCESS"){
+     dst.textContent="Test mode: 3/3 Paid! Fetching signed receipt…";
+     tryBtn.disabled=false;tryBtn.textContent="Run 15s test payment";
+     const r=await (await fetch("/api/receipt?"+new URLSearchParams({deposit_address:j.deposit_address}))).json();
+     if(my!==demoRun)return;
+     if(r.receipt&&r.signature){
+      dst.textContent="Test mode: 3/3 Paid & signed receipt issued.";
+      drc.innerHTML='<button class="chip" id="vrfy" type="button" style="border-color:#5EEAD4;color:#5EEAD4">Verify signed receipt</button><span id="vout" style="margin-left:10px;font-size:14px;color:#A9B4CF"></span>';
+      document.getElementById("vrfy").onclick=async()=>{
+       const vo=document.getElementById("vout");vo.textContent="Checking…";
+       const v=await (await fetch("/api/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({receipt:r.receipt,signature:r.signature})})).json();
+       vo.style.color=v.valid?"#5EEAD4":"#FCA5A5";
+       vo.textContent=v.valid?"✓ "+v.message:v.message||"Invalid";
+      };
+     }
+     return;
+    }
+   }catch{}
+   demoTimer=setTimeout(poll,2500);
+  };
+  demoTimer=setTimeout(poll,2500);
+ }catch(e){if(my===demoRun){out.className="result show";out.innerHTML='<div class="bad">Couldn\\'t reach the server. Try again.</div>';stopDemo();}}
+}
 document.getElementById("read").onclick=read;
+tryBtn.onclick=runTestPay;
 read();
 </script>
 </body></html>`;
@@ -7812,6 +8007,8 @@ button{background:#5b5bf0;color:#fff;border:none;margin-top:16px;cursor:pointer;
 <div class="card"><h2>1. Set the limits</h2>
 <div class="row"><div><label>Max per payment (USD)</label><input id="pp" type="number" min="1" value="20"></div><div><label>Max per day (USD)</label><input id="pd" type="number" min="1" value="100"></div></div>
 <div><label>Ask me to approve payments over (USD, optional)</label><input id="ap" type="number" min="0" placeholder="e.g. 5: smaller payments go through on their own"></div>
+<div><label>Push-to-phone / webhook alert URL (optional)</label><div class="row" style="align-items:center"><input id="aw" placeholder="https://ntfy.sh/long-random-topic (or Discord, Slack, https webhook)"><button type="button" id="ntfy" style="width:auto;margin:0;white-space:nowrap">Make private ntfy link</button></div>
+<p style="font-size:13px;opacity:.7;margin:6px 0 0">With an alert URL, approval links go only to you, so your agent can't pay without you. ntfy.sh topics are public: use a long random topic, subscribe to it in the ntfy app, and only approve links that start with this site's /w/ address.</p></div>
 <label>Allowed chains (optional, comma separated)</label><input id="ch" placeholder="e.g. base, solana">
 <label>Allowed tokens to send (optional)</label><input id="tk" placeholder="e.g. USDC">
 <label>Allowed recipients (optional addresses, comma separated)</label><input id="rc" placeholder="leave empty to allow any">
@@ -7825,12 +8022,14 @@ button{background:#5b5bf0;color:#fff;border:none;margin-top:16px;cursor:pointer;
 const e=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const post=async(p,b)=>(await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})).json();
 const v=(id)=>document.getElementById(id).value.trim();
+document.getElementById("ntfy").onclick=()=>{const al="abcdefghijkmnpqrstuvwxyz23456789",r=crypto.getRandomValues(new Uint8Array(24));document.getElementById("aw").value="https://ntfy.sh/sr-"+Array.from(r,(x)=>al[x%32]).join("");};
 document.getElementById("mk").onclick=async()=>{const o=document.getElementById("out");o.innerHTML="<p>Creating…</p>";
- const j=await post("/api/limits",{max_per_payment_usd:Number(v("pp")),max_per_day_usd:Number(v("pd")),approve_above_usd:v("ap")===""?undefined:Number(v("ap")),allowed_chains:v("ch"),allowed_tokens:v("tk"),allowed_recipients:v("rc"),label:v("lb")});
+ const j=await post("/api/limits",{max_per_payment_usd:Number(v("pp")),max_per_day_usd:Number(v("pd")),approve_above_usd:v("ap")===""?undefined:Number(v("ap")),approval_webhook_url:v("aw")||undefined,allowed_chains:v("ch"),allowed_tokens:v("tk"),allowed_recipients:v("rc"),label:v("lb")});
  if(j.error){o.innerHTML='<p class="err">'+e(j.error)+'</p>';return;}
  document.getElementById("sid").value=j.policy_id;
  o.innerHTML='<p class="ok">Done.</p><label>Give your agent this MCP URL (instead of the normal one)</label><div class="mono">'+e(j.agent_mcp_url)+'</div>'+
  '<label>Policy ID</label><div class="mono">'+e(j.policy_id)+'</div><label>Admin key: save it now, it is shown only once</label><div class="mono">'+e(j.admin_key)+'</div>'+
+ (j.approval_alerts?'<label>Approval alerts enabled</label><div class="mono">'+e(j.approval_alerts.url)+'</div><label>Webhook signing secret (for generic webhooks)</label><div class="mono">'+e(j.approval_alerts.secret)+'</div>':'')+
  '<p class="warn">Keep the admin key private. It is the only way to see the log and switch spending off.</p>';};
 const show=(j)=>{const o=document.getElementById("sout");if(j.error){o.innerHTML='<p class="err">'+e(j.error)+'</p>';return;}
  let h='<p>'+(j.limits?('Spent today: <b>$'+e(j.spent_today_usd)+'</b> · left: <b>$'+e(j.left_today_usd)+'</b> · '+(j.limits.enabled?'<span class="ok">ON</span>':'<span class="err">OFF</span>')):e(j.message))+'</p>';
@@ -7843,8 +8042,9 @@ document.getElementById("on").onclick=async()=>show(await post("/api/policy_enab
 }
 
 function payPage(origin, q) {
+  const isTest = q.get("test") === "1";
   const cfgJson = JSON.stringify({ to: q.get("to") || "", token: q.get("token") || "", chain: q.get("chain") || "",
-    amount: q.get("amount") || "", label: q.get("label") || "", ref: q.get("ref") || "", inv: /^inv_[a-z0-9]{12}$/.test(q.get("inv") || "") ? q.get("inv") : "", payWith: PAY_WITH })
+    amount: q.get("amount") || "", label: q.get("label") || "", ref: q.get("ref") || "", inv: /^inv_[a-z0-9]{12}$/.test(q.get("inv") || "") ? q.get("inv") : "", test: isTest, payWith: PAY_WITH })
     .replace(/</g, "\\u003c");
   const builder = !q.get("to");
   const title = builder ? "Create a crypto payment link" : `Pay ${esc(q.get("amount") || "")} ${esc(q.get("token") || "")}`.replace(/\s+/g, " ");
@@ -7862,6 +8062,7 @@ button{background:#5b5bf0;color:#fff;border:none;margin-top:16px;cursor:pointer;
 .row{display:flex;gap:8px;align-items:center}.row .mono{flex:1}.copy{width:auto;margin:0;padding:8px 12px;font-size:13px}
 .ok{color:#1a9b4b;font-weight:600}.err{color:#d33}.muted{opacity:.65;font-size:13px}.hide{display:none}
 .steps{font-size:14px;padding-left:18px}</style></head><body>
+${isTest ? '<p style="background:rgba(220,40,40,.15);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 6px"><b>Test payment link.</b> Don\'t send real funds: this runs in test mode and completes automatically in ~15 seconds.</p>' : ""}
 ${builder ? "" : '<p style="background:rgba(255,170,0,.15);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 6px">This payment request was created by someone else. Swap Ripper doesn\'t check who they are or what they\'re selling. Only pay people you trust.</p>'}
 <div id="app"></div>
 <p class="muted">Powered by <a href="/">Swap Ripper</a> on NEAR Intents · Non-custodial software: funds go straight to the recipient. If a swap can't complete, the network refunds you automatically; crypto sent to a wrong address can't be recovered. <a href="/terms">Terms of Service</a>.</p>
@@ -7907,11 +8108,13 @@ if (!C.to) {
     const body = { token: C.token, chain: C.chain, amount_out: amount, pay_with_token: ps, pay_with_chain: pc, recipient: C.to, refund_address: rf.value.trim() };
     if (C.ref) body.referrer = C.ref;
     if (C.inv) body.invoice = C.inv;
+    if (C.test) body.test = true;
     const r = await fetch("/api/pay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json(); btn.disabled = false;
     if (j.error) { out.innerHTML = '<p class="err">' + e(j.error) + '</p>'; return; }
     btn.classList.add("hide");
-    out.innerHTML = '<label>Send exactly</label><div class="row"><div class="mono big" style="font-size:20px">' + e(j.send_exactly) + ' ' + e(j.send_token.symbol) + '</div>' + copyBtn(j.send_exactly) + '</div>' +
+    out.innerHTML = (j.test ? '<p style="background:rgba(220,40,40,.15);border-radius:8px;padding:8px 10px;font-size:13px"><b>TEST MODE:</b> do not send real funds. This test payment completes automatically in ~15s.</p>' : '') +
+      '<label>Send exactly</label><div class="row"><div class="mono big" style="font-size:20px">' + e(j.send_exactly) + ' ' + e(j.send_token.symbol) + '</div>' + copyBtn(j.send_exactly) + '</div>' +
       '<p class="muted">on the <b>' + e(j.deposit_chain) + '</b> network</p>' +
       '<label>To this one-time address</label><div class="row"><div class="mono">' + e(j.deposit_address) + '</div>' + copyBtn(j.deposit_address) + '</div>' +
       (j.deposit_memo ? '<label>Memo (required)</label><div class="row"><div class="mono">' + e(j.deposit_memo) + '</div>' + copyBtn(j.deposit_memo) + '</div>' : '') +
@@ -7920,7 +8123,7 @@ if (!C.to) {
     const st = document.getElementById("st");
     const poll = async () => {
       try {
-        const s = await (await fetch("/api/status?" + new URLSearchParams({ deposit_address: j.deposit_address, deposit_memo: j.deposit_memo || "", wait_seconds: 20 }))).json();
+        const s = await (await fetch("/api/status?" + new URLSearchParams({ deposit_address: j.deposit_address, deposit_memo: j.deposit_memo || "", route: j.route || "", wait_seconds: 20 }))).json();
         if (s.status === "SUCCESS") { st.innerHTML = '<span class="ok">✅ Paid! The recipient received ' + e(amount) + ' ' + e(C.token) + '.</span>'; return; }
         if (s.status === "REFUNDED" || s.status === "FAILED") { st.innerHTML = '<span class="err">' + e(s.meaning) + '</span>'; return; }
         if (s.status === "PROCESSING" || s.status === "KNOWN_DEPOSIT_TX") st.textContent = "🔄 Payment received, delivering…";
@@ -7938,15 +8141,15 @@ if (!C.to) {
 export default {
   async scheduled(event, env, ctx) {
     const c = cfg(env); c.origin = PUBLIC_ORIGIN;
-    PENDING = ctx && ctx.waitUntil ? (p) => ctx.waitUntil(p) : null;
+    c.waitUntil = ctx && ctx.waitUntil ? (p) => ctx.waitUntil(p) : null;
     ctx.waitUntil(runWebhookSweep(c));
   },
   async fetch(request, env, ctx) {
-    PENDING = ctx && ctx.waitUntil ? (p) => ctx.waitUntil(p) : null;
     const url = new URL(request.url);
     const origin = url.origin;
     const c = cfg(env);
     c.origin = origin;
+    c.waitUntil = ctx && ctx.waitUntil ? (p) => ctx.waitUntil(p) : null;
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
     c.ip = request.headers.get("cf-connecting-ip") || "";
