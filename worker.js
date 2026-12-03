@@ -107,6 +107,12 @@ const text = (body, type = "text/plain", status = 200) =>
     ...(type === "text/html" ? { "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" } : {}) } });
 
 class UserError extends Error {}
+const asList = (v) => (Array.isArray(v) ? v : []);
+// Never pass a malformed amount from a payment network on to an agent as "send exactly".
+function checkQuoteAmounts(formatted, units) {
+  if (!/^\d+(\.\d+)?$/.test(String(formatted)) || !(Number(formatted) > 0) || (units != null && !/^\d+$/.test(String(units))))
+    throw new UserError("the swap network returned an invalid quote; try again in a moment");
+}
 const isTrue = (v) => v === true || v === "true" || v === "1" || v === 1;
 
 function cfg(env) {
@@ -1506,6 +1512,7 @@ async function fastSwap(c, a, src, dst, units, recipient, refund, exactOutput, b
   const d = j.details || {};
   const cin = d.currencyIn || {}, cout = d.currencyOut || {};
   if (!dep || !cin.amountFormatted) throw new UserError("the fast network did not return a deposit address; try again or leave out speed='fast'");
+  checkQuoteAmounts(cin.amountFormatted, cin.amount);
   return { depositAddress: dep, requestId: step.requestId || j.requestId || null,
     amountIn: cin.amount, amountInFormatted: cin.amountFormatted, amountInUsd: cin.amountUsd,
     amountOutFormatted: cout.amountFormatted, amountOutUsd: cout.amountUsd ?? null,
@@ -1552,7 +1559,7 @@ async function fetchFastStatus(c, a) {
   }
   const dd = q.data || {};
   return { status: st, route: "fast", final, meaning: STATUS_TEXT[st] || "",
-    origin_tx: (dd.inTxs || []).map((x) => x.txHash), destination_tx: (dd.outTxs || []).map((x) => x.txHash),
+    origin_tx: asList(dd.inTxs).map((x) => x && x.txHash), destination_tx: asList(dd.outTxs).map((x) => x && x.txHash),
     fail_reason: dd.failReason || null, updated_at: q.updatedAt ?? null };
 }
 
@@ -1786,7 +1793,8 @@ async function routeSwapCore(c, a, src, dst, units, recipient, refund, usd, exac
     quoteBody(c, src, dst, units, recipient, refund, false, slip, false, { referrer: a.referrer, exactOutput, bps }))
     .then((q) => { const qq = q.quote || {}; if (!qq.depositAddress) throw new UserError("the swap network did not return a deposit address; try again");
       qq.amountInFormatted ??= exactOutput ? null : fmtUnits(units, src.decimals); qq.amountIn ??= exactOutput ? null : units;
-      if (exactOutput && !qq.amountInFormatted) throw new UserError("the swap network did not return payment instructions; try again"); return qq; });
+      if (exactOutput && !qq.amountInFormatted) throw new UserError("the swap network did not return payment instructions; try again");
+      checkQuoteAmounts(qq.amountInFormatted, qq.amountIn); return qq; });
   const fastP = () => fastSwap(c, a, src, dst, units, recipient, refund, exactOutput, bps);
   const finish = async (kind, q, choice) => {
     // The cap is on what's delivered. The amount paid in also covers fees and spread, so it gets a 3% margin:
@@ -4589,8 +4597,8 @@ async function fetchNearStatus(c, a) {
     amount_out: d.amountOutFormatted ?? null,
     amount_out_usd: d.amountOutUsd ?? null,
     refunded_amount: d.refundedAmountFormatted ?? null,
-    origin_tx: (d.originChainTxHashes || []).map((x) => x.explorerUrl || x.hash),
-    destination_tx: (d.destinationChainTxHashes || []).map((x) => x.explorerUrl || x.hash),
+    origin_tx: asList(d.originChainTxHashes).map((x) => x && (x.explorerUrl || x.hash)),
+    destination_tx: asList(d.destinationChainTxHashes).map((x) => x && (x.explorerUrl || x.hash)),
     updated_at: j.updatedAt ?? null,
   };
 }
