@@ -66,8 +66,9 @@ const INSTRUCTIONS_FULL =
   "Workflow: 1) search_tokens to find exact token+chain (optional; symbols like 'USDC' with chain " +
   "'solana' also work). 2) get_quote for a price (no addresses needed). 3) create_swap with the " +
   "recipient address (on the destination chain) and refund address (on the source chain); it " +
-  "returns a deposit address. 4) The agent's wallet sends EXACTLY amount_in of the source token to " +
+  "returns a deposit address. 4) The agent's wallet sends EXACTLY send_exactly of the source token to " +
   "deposit_address on the source chain before the deadline (include deposit_memo if present). " +
+  "If a reply says approval_required, don't pay: the owner approves it, and you track it with payment_ref instead of deposit_address. " +
   "5) Call get_swap_status with wait_seconds=25 until final=true. Amounts are human-readable decimals " +
   "(e.g. '25.5'), never base units. Never send funds to a deposit address after its deadline. " +
   "Max $" + MAX_USD.toLocaleString("en-US") + " per payment. If you can't send crypto yourself, give the user the wallet_link from the payment instructions: they approve the exact payment in their own wallet. Using Swap Ripper means accepting its Terms of Service (/terms): it is non-custodial software provided as-is, and you are responsible for the addresses and amounts you use.";
@@ -78,7 +79,8 @@ function instructions(c) {
   const o = (c && c.origin) || "";
   return "Swap Ripper lets you pay, and get paid, in any coin on 25+ chains. " +
     "PAY: give `pay` the bill exactly as you got it (HTTP 402 / x402 body, a /g/ paywall URL, a payment link, a solana:/ethereum:/bitcoin: URI, or plain text like 'send 5 USDC to 0x... on base'). " +
-    "Then either send exactly amount_in to deposit_address before the deadline (include deposit_memo if given), or, if you can't sign transactions, give your human the wallet_link: they approve it in their own wallet with one tap. " +
+    "Then either send exactly send_exactly to deposit_address before the deadline (include deposit_memo if given), or, if you can't sign transactions, give your human the wallet_link: they approve it in their own wallet with one tap. " +
+    "If the reply says approval_required, don't pay: your owner approves it, and you track it with payment_ref instead of deposit_address. " +
     "Then call get_swap_status with wait_seconds=25 until final=true, then get_receipt for signed proof. " +
     "SWAP OR BRIDGE: use pay with {to: your own address, token, chain, amount} on the destination chain, or create_swap on /mcp/full. " +
     "GET PAID: create_payment_link, share the link, then check_payment. " +
@@ -3888,7 +3890,8 @@ async function buyAccess(c, a) {
 async function activateCredits(c, key, rec) {
   if (!rec.pending || !rec.pending.length) return rec;
   let changed = false;
-  for (const pend of rec.pending.slice(0, 3)) {
+  // Check every pending pack (at most 5): a paid pack behind unpaid ones must still activate right away.
+  for (const pend of rec.pending.slice(0, 5)) {
     try {
       const st = await checkPayment(c, { invoice_id: pend.invoice });
       if (st.paid) {
@@ -8077,7 +8080,7 @@ h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 6px}p,li{max-wi
 <p>We may change, suspend or stop the Service, or update these Terms, at any time. The date at the top shows the latest version. Continuing to use the Service means you accept the updated Terms.</p>
 
 <h2>14. Privacy</h2>
-<p>Swap Ripper doesn't ask for names, emails or accounts. It stores only what it needs to run: payment records (deposit addresses, amounts, tokens, chains, recipient and refund addresses), invoices, paywall and spending-policy settings, webhook addresses you provide, and anonymous usage counts. IP addresses are used briefly in memory to limit spam and are not stored. Our hosting provider (Cloudflare) and the payment networks handle technical data such as IP addresses under their own policies. Blockchain transactions are public by nature. To route payments, the Service sends the third-party networks in section 3 the blockchain addresses and transaction details of each payment, which they process under their own privacy policies; by using the Service you consent to this.</p>
+<p>Swap Ripper doesn't ask for names, emails or accounts. It stores only what it needs to run: payment records (deposit addresses, amounts, tokens, chains, recipient and refund addresses), invoices, paywall and spending-policy settings (including daily spending totals and payments waiting for an owner's approval, with their approval links), webhook and alert addresses you provide, and anonymous usage counts. IP addresses are used briefly in memory to limit spam and are not stored. Our hosting provider (Cloudflare) and the payment networks handle technical data such as IP addresses under their own policies. Blockchain transactions are public by nature. To route payments, the Service sends the third-party networks in section 3 the blockchain addresses and transaction details of each payment, which they process under their own privacy policies; by using the Service you consent to this.</p>
 
 <h2>15. UK users</h2>
 <p>The Service is a tool you use on your own initiative to interact with blockchain networks. Neither Swap Ripper nor the third-party networks endorse or recommend cryptoasset trading, and nothing in the Service is a recommendation, invitation or inducement to deal in cryptoassets.</p>
