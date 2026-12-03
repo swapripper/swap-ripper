@@ -60,3 +60,10 @@ export default {
     });
   },
 };
+
+// Stub of the full worker's spending-limit Durable Object. wrangler.toml binds this class, so the paused
+// version must export it too; while paused nothing calls it, and stored totals are kept for when it resumes.
+export class PolicyLedger {
+  constructor(state) { this.state = state; }
+  async fetch() { return new Response("Swap Ripper is paused", { status: 503 }); }
+}

@@ -111,6 +111,7 @@ function cfg(env) {
     feeTo: String(env.FEE_RECIPIENT || "").trim().toLowerCase(),
     feeBps: Number.parseInt(env.FEE_BPS || "30", 10),
     kv: env.STATS || null, // optional Workers KV binding for referral stats
+    ledger: env.POLICY_LEDGER || null, // Durable Object: atomic daily spending totals per policy
     relayKey: String(env.RELAY_API_KEY || "").trim(),
     relayFeeTo: String(env.RELAY_FEE_TO || "").trim().toLowerCase(),
     receiptSecret: String(env.RECEIPT_SECRET || env.ONECLICK_JWT || "swap-ripper"),
@@ -1652,13 +1653,19 @@ async function routeSwap(c, a, src, dst, units, recipient, refund, usd, exactOut
       idemKey = `idem:${await sha256hex(rid + "|" + (a.policy_id || ""))}`;
       const prev = await c.kv.get(idemKey);
       if (prev) {
-        const { fp, out } = JSON.parse(prev);
+        const { fp, out, pending } = JSON.parse(prev);
         if (fp !== idemFp) throw new UserError("This request_id was already used for a different payment. Use a new request_id for a new payment.");
+        if (pending) throw new UserError("A payment with this request_id is still being set up. Wait a few seconds and retry with the same request_id: it will return that same payment, never a second one.");
         return { ...out, idempotent_replay: true, note_replay: "Same request_id as before: these are the SAME payment instructions. Don't pay twice." };
       }
+      // Claim the request_id BEFORE quoting, so a retry that arrives while this one is still running can't create a second payment.
+      try { await c.kv.put(idemKey, JSON.stringify({ fp: idemFp, pending: true }), { expirationTtl: 120 }); }
+      catch { throw new UserError("Payments can't be made safe to retry right now. Try again shortly."); }
     }
   }
-  const out = await routeSwapInner(c, a, src, dst, units, recipient, refund, usd, exactOutput);
+  let out;
+  try {
+  out = await routeSwapInner(c, a, src, dst, units, recipient, refund, usd, exactOutput);
   if (out && out.deposit_address && !out.wallet_link) {
     const th = out._approveAbove;
     const needsOk = th != null && (Number(usd) || 0) > th;
@@ -1690,6 +1697,11 @@ async function routeSwap(c, a, src, dst, units, recipient, refund, usd, exactOut
     } else if (needsOk) {
       throw new UserError("This payment needs the owner's approval, but an approval link couldn't be created. Try again shortly.");
     }
+  }
+  } catch (e) {
+    // Release the claim so the caller can retry with the same request_id.
+    if (idemKey) { try { await c.kv.delete(idemKey); } catch { /* the claim expires in 2 minutes */ } }
+    throw e;
   }
   if (idemKey) { try { await c.kv.put(idemKey, JSON.stringify({ fp: idemFp, out }), { expirationTtl: 3600 }); } catch { /* ignore */ } }
   return out;
@@ -1723,15 +1735,27 @@ async function routeSwapInner(c, a, src, dst, units, recipient, refund, usd, exa
   const pol = await enforcePolicy(c, { ...a, test: isTest }, src, dst, recipient, Number(usd) || 0);
   // Fail safe: reserve the spend BEFORE creating payment instructions; refuse if it can't be recorded.
   if (pol) {
-    pol.key = `${isTest ? "pspendtest" : "pspend"}:${pol.p.id}:${today()}`;
-    try { await c.kv.put(pol.key, String(+(pol.spent + (Number(usd) || 0)).toFixed(2)), { expirationTtl: 3 * 86400 }); }
-    catch { throw new UserError("Spending limits can't be checked right now, so this payment was refused for safety. Try again shortly."); }
+    const usdN = Number(usd) || 0, unavailable = "Spending limits can't be checked right now, so this payment was refused for safety. Try again shortly.";
+    if (c.ledger) {
+      // Atomic check-and-reserve: simultaneous payments can't both slip under the daily limit.
+      let r; try { r = await ledgerCall(c, pol.p.id, { op: "reserve", day: spendDay(isTest), amount: usdN, cap: pol.p.max_per_day_usd }); }
+      catch { throw new UserError(unavailable); }
+      if (!r.ok) throw new UserError(`Blocked by your owner's spending policy: today's total would be ~$${(r.spent + usdN).toFixed(2)}, over the $${pol.p.max_per_day_usd} daily limit ($${Math.max(pol.p.max_per_day_usd - r.spent, 0).toFixed(2)} left today).`);
+      pol.spent = +(r.spent - usdN).toFixed(2); pol.ledger = true;
+    } else {
+      pol.key = `${isTest ? "pspendtest" : "pspend"}:${pol.p.id}:${today()}`;
+      try { await c.kv.put(pol.key, String(+(pol.spent + usdN).toFixed(2)), { expirationTtl: 3 * 86400 }); }
+      catch { throw new UserError(unavailable); }
+    }
     pol.reserved = true;
   }
   try {
     return await routeSwapCore(c, { ...a, test: isTest }, src, dst, units, recipient, refund, usd, exactOutput, pol);
   } catch (e) {
-    if (pol && pol.reserved) { try { await c.kv.put(pol.key, String(pol.spent), { expirationTtl: 3 * 86400 }); } catch { /* keep the safer, higher total */ } }
+    if (pol && pol.reserved) {
+      if (pol.ledger) { try { await ledgerCall(c, pol.p.id, { op: "release", day: spendDay(isTest), amount: Number(usd) || 0 }); } catch { /* keep the safer, higher total */ } }
+      else { try { await c.kv.put(pol.key, String(pol.spent), { expirationTtl: 3 * 86400 }); } catch { /* keep the safer, higher total */ } }
+    }
     throw e;
   }
 }
@@ -2246,9 +2270,51 @@ async function enforcePolicy(c, a, src, dst, recipient, usd) {
     const r = String(recipient), ok = p.allowed_recipients.some((x) => (/^0x/i.test(x) ? x.toLowerCase() === r.toLowerCase() : x === r));
     if (!ok) no("this recipient isn't on the approved list.");
   }
-  const spent = Number((await c.kv.get(`${a.test ? "pspendtest" : "pspend"}:${p.id}:${today()}`)) || 0);
+  let spent; try { spent = await spentToday(c, p.id, isTrue(a.test)); }
+  catch { throw new UserError("Spending limits can't be checked right now, so this payment was refused for safety. Try again shortly."); }
   if (spent + usd > p.max_per_day_usd) no(`today's total would be ~$${(spent + usd).toFixed(2)}, over the $${p.max_per_day_usd} daily limit ($${Math.max(p.max_per_day_usd - spent, 0).toFixed(2)} left today).`);
   return { p, spent };
+}
+// ---- Daily spending totals per policy. With the POLICY_LEDGER Durable Object the check-and-reserve is atomic,
+// so simultaneous payments can't get past the daily limit. Without the binding (local tests) KV is used, best effort.
+const spendDay = (isTest) => `${isTest ? "test" : "real"}:${today()}`;
+async function ledgerCall(c, polId, body) {
+  const stub = c.ledger.get(c.ledger.idFromName(polId));
+  const r = await stub.fetch("https://ledger/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`ledger ${r.status}`);
+  return r.json();
+}
+async function spentToday(c, polId, isTest) {
+  if (c.ledger) return Number((await ledgerCall(c, polId, { op: "get", day: spendDay(isTest) })).spent) || 0;
+  return Number((await c.kv.get(`${isTest ? "pspendtest" : "pspend"}:${polId}:${today()}`)) || 0);
+}
+// One instance per policy. Storage calls hold the input gate, so each request's read-check-write runs alone.
+export class PolicyLedger {
+  constructor(state) { this.state = state; }
+  async fetch(request) {
+    const { op, day, amount, cap } = await request.json();
+    if (!/^(real|test):\d{4}-\d{2}-\d{2}$/.test(String(day))) return new Response("bad day", { status: 400 });
+    const st = this.state.storage;
+    const spent = Number(await st.get(day)) || 0;
+    if (op === "get") return Response.json({ spent });
+    const amt = Math.max(Number(amount) || 0, 0);
+    if (op === "reserve") {
+      if (!(Number(cap) > 0) || spent + amt > Number(cap)) return Response.json({ ok: false, spent });
+      const next = +(spent + amt).toFixed(2);
+      await st.put(day, next);
+      if (!spent) { // first spend of the day: drop totals older than 3 days
+        const old = [...(await st.list({ limit: 20 })).keys()].filter((k) => Date.parse(k.slice(5)) < Date.now() - 3 * 864e5);
+        if (old.length) await st.delete(old);
+      }
+      return Response.json({ ok: true, spent: next });
+    }
+    if (op === "release") {
+      const next = Math.max(+(spent - amt).toFixed(2), 0);
+      await st.put(day, next);
+      return Response.json({ ok: true, spent: next });
+    }
+    return new Response("bad op", { status: 400 });
+  }
 }
 async function recordPolicySpend(c, pol, usd, out, isTest = false) {
   if (!pol) return;
@@ -2266,7 +2332,7 @@ async function recordPolicySpend(c, pol, usd, out, isTest = false) {
 }
 async function policyStatus(c, a) {
   const p = await loadPolicy(c, a.policy_id);
-  const spent = Number((await c.kv.get(`pspend:${p.id}:${today()}`)) || 0);
+  let spent; try { spent = await spentToday(c, p.id, false); } catch { throw new UserError("spending totals are unavailable right now; try again shortly"); }
   const out = { policy_id: p.id, limits: publicPolicy(p), spent_today_usd: spent, left_today_usd: +Math.max(p.max_per_day_usd - spent, 0).toFixed(2) };
   if (a.admin_key) {
     if ((await sha256hex(String(a.admin_key))) !== p.admin_hash) throw new UserError("admin_key is wrong");
@@ -3753,19 +3819,34 @@ async function buyAccess(c, a) {
   const id = a.paywall_id || (String(a.gateway_url || "").match(/\/g\/(pw_[a-z0-9]{12})/) || [])[1];
   const pw = await loadPaywall(c, id);
   if (!pw.enabled) throw new UserError("this paywall is switched off by its owner");
-  let key = a.access_key ? String(a.access_key).trim() : null, rec;
-  if (key) {
-    if (!AK.test(key)) throw new UserError("access_key looks wrong");
-    rec = JSON.parse((await c.kv.get(`ak:${key}`)) || "null");
-    if (!rec || rec.paywall !== pw.id) throw new UserError("that access_key isn't for this paywall");
-  } else {
-    key = randId("ak_", 28);
-    rec = { paywall: pw.id, calls_left: 0, pending: [], bought: 0, created_at: new Date().toISOString() };
+  // Retrying with the same request_id returns the SAME access key and pack, so a retried purchase
+  // can never pay for one key and hand back another.
+  let buyKey = null, prevBuy = null;
+  if (a.request_id != null && a.request_id !== "" && c.kv) {
+    if (String(a.request_id).length > 100) throw new UserError("request_id is too long (max 100 characters)");
+    buyKey = `buyidem:${await sha256hex(String(a.request_id) + "|" + pw.id + "|" + (a.policy_id || ""))}`;
+    try { prevBuy = JSON.parse((await c.kv.get(buyKey)) || "null"); } catch { prevBuy = null; }
   }
-  if ((rec.pending || []).length >= 5) throw new UserError("too many unpaid packs on this key; pay one of them first");
-  const link = await createPaymentLink(c, { token: pw.asset, recipient: pw.recipient, amount: pw.price, label: `${pw.name}: ${pw.calls} calls`, test: pw.test });
-  rec.pending.push({ invoice: link.invoice_id, calls: pw.calls, at: new Date().toISOString() });
-  await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 });
+  let key, rec, link;
+  if (prevBuy) {
+    key = prevBuy.access_key;
+    link = { payment_link: prevBuy.payment_link, invoice_id: prevBuy.invoice_id };
+  } else {
+    key = a.access_key ? String(a.access_key).trim() : null;
+    if (key) {
+      if (!AK.test(key)) throw new UserError("access_key looks wrong");
+      rec = JSON.parse((await c.kv.get(`ak:${key}`)) || "null");
+      if (!rec || rec.paywall !== pw.id) throw new UserError("that access_key isn't for this paywall");
+    } else {
+      key = randId("ak_", 28);
+      rec = { paywall: pw.id, calls_left: 0, pending: [], bought: 0, created_at: new Date().toISOString() };
+    }
+    if ((rec.pending || []).length >= 5) throw new UserError("too many unpaid packs on this key; pay one of them first");
+    link = await createPaymentLink(c, { token: pw.asset, recipient: pw.recipient, amount: pw.price, label: `${pw.name}: ${pw.calls} calls`, test: pw.test });
+    rec.pending.push({ invoice: link.invoice_id, calls: pw.calls, at: new Date().toISOString() });
+    await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 });
+    if (buyKey) await c.kv.put(buyKey, JSON.stringify({ access_key: key, payment_link: link.payment_link, invoice_id: link.invoice_id }), { expirationTtl: 3600 });
+  }
   const trust = await sellerTrust(c, pw);
   const out = {
     access_key: key, paywall: publicPaywall(c, pw), seller_trust: trust, pack: `${pw.calls} calls for ${pw.price} ${pw.token}`,
@@ -3782,6 +3863,7 @@ async function buyAccess(c, a) {
       refund_address: a.refund_address, speed: a.speed, request_id: a.request_id, policy_id: a.policy_id, test: pw.test });
     out.payment = paid;
   }
+  if (prevBuy) { out.idempotent_replay = true; return out; }
   track(c, "paywall_packs_started");
   return out;
 }
@@ -3904,12 +3986,18 @@ async function handleGateway(request, url, c) {
   catch { return json({ error: "Paid calls are temporarily paused (credit storage unavailable). Your credits are safe; try again shortly." }, 503); }
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), PW_TIMEOUT_MS);
   let up;
+  // Give the credit back when the seller's API fails. Retried once; a storage error never turns into a crash.
+  const refundCredit = async () => {
+    rec.calls_left += 1;
+    for (let i = 0; i < 2; i++) { try { await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 }); return true; } catch { /* retry once */ } }
+    rec.calls_left -= 1; return false;
+  };
   try { up = await fetch(target.toString(), { method: request.method, headers: h, body, redirect: "manual", signal: ctl.signal }); }
   catch {
-    rec.calls_left += 1; await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 }); // refund the credit
-    return json({ error: "The API behind this paywall didn't respond. Your credit was not used." }, 504);
+    const back = await refundCredit();
+    return json({ error: "The API behind this paywall didn't respond. " + (back ? "Your credit was not used." : "Your credit couldn't be restored automatically; ask the seller to add it back.") }, 504);
   } finally { clearTimeout(t); }
-  if (up.status >= 500 || (up.status >= 300 && up.status < 400)) { rec.calls_left += 1; await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 }); }
+  if (up.status >= 500 || (up.status >= 300 && up.status < 400)) await refundCredit();
   if (Math.random() < 0.25) { // sampled (x4) to save KV writes; calls_served is approximate
     try {
       const sk = `pwstats:${pw.id}`; const stt = JSON.parse((await c.kv.get(sk)) || '{"packs":0,"calls_sold":0,"calls_served":0,"revenue":0}');
@@ -7798,7 +7886,8 @@ async function readWalletLink(c, token) {
 function walletUris(p) {
   const chainId = EVM[p.ch];
   let units = null; try { units = toUnits(p.a, Number(p.d)); } catch { /* leave null */ }
-  const native = !p.k || String(p.s).toUpperCase() === NATIVE[p.ch];
+  // Native only by symbol (same rule as depositTx): a token whose contract is missing must not become a native-coin transfer.
+  const native = String(p.s).toUpperCase() === NATIVE[p.ch];
   if (chainId && units && /^0x[0-9a-fA-F]{40}$/.test(p.to)) {
     if (native) { const u = `${p.to}@${chainId}?value=${units}`; return { uri: `ethereum:${u}`, metamask: `https://metamask.app.link/send/${u}` }; }
     if (/^0x[0-9a-fA-F]{40}$/.test(p.k)) { const u = `${p.k}@${chainId}/transfer?address=${p.to}&uint256=${units}`; return { uri: `ethereum:${u}`, metamask: `https://metamask.app.link/send/pay-${u}` }; }

@@ -22,6 +22,16 @@ RELAY_FEE_TO = "0x31a4d8ffe42edff65147e6257e2405fc80e4e7bf"
 binding = "STATS"
 id = "9f4e123ee12e447fac9f8a1ebee53b2f"
 
+# Daily spending totals for spending policies (atomic, one instance per policy).
+# paused-worker.js exports a stub of the same class so `npm run pause` still deploys.
+[[durable_objects.bindings]]
+name = "POLICY_LEDGER"
+class_name = "PolicyLedger"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PolicyLedger"]
+
 [triggers]
 crons = ["*/5 * * * *"]
 
