@@ -1308,12 +1308,14 @@ const SANCTIONED_MSG = "This address is on the U.S. Treasury (OFAC) sanctions li
 function checkAddress(addr, chain, label) {
   if (!addr || !String(addr).trim()) throw new UserError(`${label} is required`);
   if (isSanctioned(addr)) throw new UserError(SANCTIONED_MSG);
+  let v = String(addr).trim();
+  if (chain === "btc" && /^BC1[02-9AC-HJ-NP-Z]+$/.test(v)) v = v.toLowerCase(); // all-caps bech32 (common in QR codes) is valid
   const re = ADDR[chain];
-  if (re && !re.test(String(addr).trim())) {
+  if (re && !re.test(v)) {
     throw new UserError(`${label} '${addr}' doesn't look like a valid ${chain} address. ` +
       `It must be an address on the ${chain} chain.`);
   }
-  return String(addr).trim();
+  return v;
 }
 
 async function oneclick(c, path, body) {
