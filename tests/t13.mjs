@@ -25,7 +25,7 @@ let res=await gw(G+"/forecast?city=Paris"); let j=await res.json();
 ck("no key -> 402 with instructions",res.status===402 && j.error==="payment_required" && /pay tool/.test(j.how_to_pay.easiest) && upstream.length===0);
 res=await gw(G+"/_info"); j=await res.json(); ck("_info public",j.name==="Weather API" && !JSON.stringify(j).includes("SECRET"));
 res=await gw(G+"/forecast",{headers:{"X-Access-Key":"ak_"+"a".repeat(28)}}); ck("bogus key -> 402",res.status===402);
-r=await call("find_paywalls",{query:"weather"}); ck("directory search",r.structuredContent.count===1 && r.structuredContent.paywalls[0].paywall_id===pw.paywall_id);
+r=await call("find_paywalls",{query:"weather"}); ck("not in the directory before its first sale",r.structuredContent.count===0);
 r=await call("find_paywalls",{query:"stocks"}); ck("directory no match",r.structuredContent.count===0);
 // buy via pay tool with gateway URL
 r=await call("pay",{request:B+G+"/forecast",pay_with_token:"SOL",pay_with_chain:"solana",refund_address:sol});
@@ -36,6 +36,7 @@ ck("unpaid pack -> 402 'not paid yet'",res.status===402 && /isn't paid yet/.test
 statusOf[dep]="SUCCESS";
 res=await gw(G+"/forecast?city=Paris&access_key=zzz",{headers:{"X-Access-Key":key,"Cookie":"session=abc","Accept":"application/json"}}); j=await res.json();
 const last=upstream[upstream.length-1];
+r=await call("find_paywalls",{query:"weather"}); ck("listed in the directory after its first sale",r.structuredContent.count===1 && r.structuredContent.paywalls[0].paywall_id===pw.paywall_id,JSON.stringify(r.structuredContent).slice(0,200));
 ck("paid -> forwarded with path+query",res.status===200 && j.temp===21 && j.path==="/v1/forecast" && j.q==="?city=Paris",JSON.stringify(j));
 ck("secret header injected, cookie & access_key not forwarded",last.o.headers.get("authorization")==="Bearer SECRET123" && !last.o.headers.get("cookie") && !last.u.includes("access_key"));
 ck("credits header + no set-cookie passthrough",res.headers.get("X-Credits-Remaining")==="2" && !res.headers.get("set-cookie"));

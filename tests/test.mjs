@@ -190,7 +190,7 @@ check("'Arbitrum One' alias understood", r.isError && /not available on 'arb'/.t
 
 // per-payment cap is $1,000 while the service is new: $1,000 exactly is allowed, $2,000 is refused
 await call2("get_quote", { from_token: "USDC", from_chain: "sol", to_token: "ETH", to_chain: "base", amount: "1000" });
-check("tier 25bps at $1,000", lastQuote().appFees[0].fee === 25, JSON.stringify(lastQuote().appFees));
+check("flat fee at $1,000 (no volume tiers)", lastQuote().appFees[0].fee === 30, JSON.stringify(lastQuote().appFees));
 r = await call2("get_quote", { from_token: "USDC", from_chain: "sol", to_token: "ETH", to_chain: "base", amount: "2000" });
 check("$2,000 refused by cap", r.isError && /max per swap is \$1000/.test(r.content[0].text), r.content[0].text);
 

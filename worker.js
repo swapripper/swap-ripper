@@ -20,7 +20,7 @@
  *   ONECLICK_JWT    your partners.near-intents.org key          (SECRET, encrypt it)
  */
 
-const VERSION = "3.7.0";
+const VERSION = "3.8.0";
 // Friendly message when the free storage tier's daily write limit is used up.
 const friendlyError = (e) => (e instanceof UserError ? e.message : /limit exceeded|KV put|429/i.test(String(e && e.message)) ?
   "This feature needs to save data and today's storage limit is used up. It resets at 00:00 UTC. Quotes and payments without spending limits still work." :
@@ -1352,18 +1352,10 @@ function cleanReferrer(c, r) {
   }
   return x === c.feeTo ? null : x;
 }
-// Volume discounts: bigger swaps pay less.
-const TIERS = [[10000, 15], [1000, 25]]; // [min USD, max bps]
-function discountText(c) {
-  const parts = [`${(c.feeBps / 100).toFixed(2)}% standard`];
-  for (const [min, cap] of [...TIERS].reverse()) if (cap < c.feeBps && min < MAX_USD) parts.push(`${(cap / 100).toFixed(2)}% over $${min.toLocaleString("en-US")}`);
-  return parts.join(", ");
-}
-function effectiveBps(c, usd) {
-  let bps = c.feeBps;
-  for (const [min, cap] of TIERS) if ((usd || 0) >= min) { bps = Math.min(bps, cap); break; }
-  return bps;
-}
+// One flat fee. (Volume tiers were removed: with a 0.20% fee and a $1,000 cap they could never apply.)
+// effectiveBps stays as the single place to add tiers later.
+function discountText(c) { return `${(c.feeBps / 100).toFixed(2)}%`; }
+function effectiveBps(c) { return c.feeBps; }
 function feeSplit(c, referrer, bps = c.feeBps) {
   if (!c.feeTo || !(bps > 0)) return [];
   const ref = cleanReferrer(c, referrer);
@@ -1602,7 +1594,6 @@ function feeInfo(c, referrer, usd) {
   const ref = split.length > 1 ? split[1] : null;
   return {
     service_fee_bps: bps,
-    volume_discounts: discountText(c),
     referrer: ref ? ref.recipient : null,
     referrer_earns_bps: ref ? ref.fee : 0,
     tip: ref ? undefined : "Pass referrer='<your NEAR account>' on any call to earn 1/3 of the fee on swaps you route. Same price for the user.",
@@ -1682,6 +1673,9 @@ async function routeSwap(c, a, src, dst, units, recipient, refund, usd, exactOut
         const alerted = hasAlert ? await notifyApproval(c, out._policy, { ...out }, Number(usd) || 0) : false;
         if (hasAlert) out.approval.alert_sent = alerted;
         out.payment_ref = ref;
+        if (out._policy) await rememberPendingApproval(c, out._policy.id, { at: new Date().toISOString(), payment_ref: ref, usd: +(Number(usd) || 0).toFixed(2),
+          send: `${out.send_exactly} ${out.send_token && out.send_token.symbol} on ${out.deposit_chain}`, receives: out.recipient_receives_exactly || null,
+          recipient: out.recipient || null, wallet_link: wl, expires_at: out.deadline || null, alert_sent: hasAlert ? alerted : null, test: !!out.test });
         delete out.deposit_address; delete out.deposit_memo; out.deposit_tx = null;
         if (alerted) delete out.wallet_link; // the link went straight to the owner; the agent never sees it
         const wait = `Then call get_swap_status with payment_ref='${ref}' (wait_seconds=25) to see when it's paid.`;
@@ -1735,10 +1729,11 @@ async function routeSwapInner(c, a, src, dst, units, recipient, refund, usd, exa
   const pol = await enforcePolicy(c, { ...a, test: isTest }, src, dst, recipient, Number(usd) || 0);
   // Fail safe: reserve the spend BEFORE creating payment instructions; refuse if it can't be recorded.
   if (pol) {
+    pol.day = spendDay(isTest); // fixed once, so a release after midnight undoes the right day
     const usdN = Number(usd) || 0, unavailable = "Spending limits can't be checked right now, so this payment was refused for safety. Try again shortly.";
     if (c.ledger) {
       // Atomic check-and-reserve: simultaneous payments can't both slip under the daily limit.
-      let r; try { r = await ledgerCall(c, pol.p.id, { op: "reserve", day: spendDay(isTest), amount: usdN, cap: pol.p.max_per_day_usd }); }
+      let r; try { r = await ledgerCall(c, pol.p.id, { op: "reserve", day: pol.day, amount: usdN, cap: pol.p.max_per_day_usd }); }
       catch { throw new UserError(unavailable); }
       if (!r.ok) throw new UserError(`Blocked by your owner's spending policy: today's total would be ~$${(r.spent + usdN).toFixed(2)}, over the $${pol.p.max_per_day_usd} daily limit ($${Math.max(pol.p.max_per_day_usd - r.spent, 0).toFixed(2)} left today).`);
       pol.spent = +(r.spent - usdN).toFixed(2); pol.ledger = true;
@@ -1753,7 +1748,7 @@ async function routeSwapInner(c, a, src, dst, units, recipient, refund, usd, exa
     return await routeSwapCore(c, { ...a, test: isTest }, src, dst, units, recipient, refund, usd, exactOutput, pol);
   } catch (e) {
     if (pol && pol.reserved) {
-      if (pol.ledger) { try { await ledgerCall(c, pol.p.id, { op: "release", day: spendDay(isTest), amount: Number(usd) || 0 }); } catch { /* keep the safer, higher total */ } }
+      if (pol.ledger) { try { await ledgerCall(c, pol.p.id, { op: "release", day: pol.day, amount: Number(usd) || 0 }); } catch { /* keep the safer, higher total */ } }
       else { try { await c.kv.put(pol.key, String(pol.spent), { expirationTtl: 3 * 86400 }); } catch { /* keep the safer, higher total */ } }
     }
     throw e;
@@ -2174,8 +2169,10 @@ async function createSpendingPolicy(c, a) {
       "Give your agent ONLY agent_mcp_url (instead of the normal /mcp URL). Every swap and payment through it is checked against these limits first.",
       "Keep admin_key private: it's the only way to see the spending log and to switch spending off (set_policy_enabled). It is shown once and cannot be recovered.",
       "Swap Ripper never holds funds: limits work by refusing to create payment instructions that break the rules.",
-      ...(approveAbove != null && approvalWebhook ? [`Payments up to $${approveAbove} go through automatically. Above that, the approval link goes only to your alert URL: your agent gets no deposit address or link, so it can't complete the payment without you.`] : []),
-      ...(approveAbove != null && !approvalWebhook ? [`Payments up to $${approveAbove} go through automatically. Above that, your agent gets no deposit address, only a wallet_link to hand to you. Without an alert URL this relies on the agent passing the link on: add approval_webhook_url for approval your agent can't skip.`] : []),
+      "Limits cover payments your agent makes through this URL. If your agent also holds its own wallet keys, it could still pay without Swap Ripper. For hard limits, don't give it keys (it then pays only through wallet links you approve), or use a wallet that has its own spending limits.",
+      ...(approveAbove != null && approvalWebhook ? [`Payments up to $${approveAbove} go through automatically. Above that, the approval link goes only to your alert URL: your agent gets no deposit address or link, so it can't complete that payment through Swap Ripper without you.`] : []),
+      ...(approveAbove != null && !approvalWebhook ? [`Payments up to $${approveAbove} go through automatically. Above that, your agent gets no deposit address, only a wallet_link to hand to you. Without an alert URL this relies on the agent passing the link on: add approval_webhook_url so the link goes only to you.`] : []),
+      ...(approveAbove != null ? ["Lost an approval alert? policy_status with your admin_key lists payments waiting for your approval, with their links."] : []),
     ],
   };
 }
@@ -2201,6 +2198,19 @@ async function saveApprovalRef(c, out) {
   try { await c.kv.put(`apr:${id}`, JSON.stringify({ d: out.deposit_address, m: out.deposit_memo || null, r: out.route || null }), { expirationTtl: 30 * 86400 }); }
   catch { return null; }
   return id;
+}
+// The owner can always get approval links back (from policy_status with admin_key), even if an alert was lost.
+async function rememberPendingApproval(c, polId, item) {
+  if (!c.kv) return;
+  try {
+    const k = `papr:${polId}`, list = JSON.parse((await c.kv.get(k)) || "[]");
+    await c.kv.put(k, JSON.stringify([item, ...list].slice(0, 20)), { expirationTtl: 30 * 86400 });
+  } catch { /* the owner still has the alert (if any); never break the payment over this list */ }
+}
+async function pendingApprovals(c, polId) {
+  let list = []; try { list = JSON.parse((await c.kv.get(`papr:${polId}`)) || "[]"); } catch { return []; }
+  const now = Date.now();
+  return list.filter((x) => !x.expires_at || Date.parse(x.expires_at) > now);
 }
 async function withPaymentRef(c, a) {
   if (!a.payment_ref) return a;
@@ -2338,6 +2348,9 @@ async function policyStatus(c, a) {
     if ((await sha256hex(String(a.admin_key))) !== p.admin_hash) throw new UserError("admin_key is wrong");
     out.log = JSON.parse((await c.kv.get(`plog:${p.id}`)) || "[]");
     out.approval_webhook_url = p.approval_webhook || null;
+    // Only with admin_key: these links let the owner approve, so the agent must never see them.
+    out.pending_approvals = await pendingApprovals(c, p.id);
+    if (out.pending_approvals.length) out.pending_approvals_note = "Open a wallet_link to review and approve that payment in your own wallet. Paid or refused ones stay listed until they expire; check one with get_swap_status and its payment_ref.";
   }
   return out;
 }
@@ -3789,13 +3802,15 @@ async function createPaywall(c, a) {
       "Paid calls are forwarded to your upstream_url (path and query are kept) and the response is passed back.",
       "Keep admin_key private: use it with paywall_stats and set_paywall_enabled. It's shown once.",
     ],
-    tip: pw.test ? "Test paywall: only test-mode payments count. Create a real one when you're ready." : (pw.listed ? "Listed in the public directory (find_paywalls)." : "Not listed publicly. Pass listed=true to appear in find_paywalls."),
+    tip: pw.test ? "Test paywall: only test-mode payments count. Create a real one when you're ready." : (pw.listed ? "You'll appear in the public directory (find_paywalls) after your first paid pack." : "Not listed publicly. Pass listed=true to appear in find_paywalls after your first sale."),
   };
 }
 async function dirUpsert(c, pw) {
   try {
     const d = JSON.parse((await c.kv.get("pwdir")) || "[]").filter((x) => x.id !== pw.id);
-    if (pw.listed && pw.enabled) d.unshift({ id: pw.id, name: pw.name, description: pw.description, price: pw.price, token: pw.token, chain: pw.chain, calls: pw.calls });
+    // Listed only after a first paid pack, so the agent-facing directory can't be flooded with untested listings.
+    let sold = 0; try { sold = Number(JSON.parse((await c.kv.get(`pwstats:${pw.id}`)) || "{}").packs) || 0; } catch { /* treat as unsold */ }
+    if (pw.listed && pw.enabled && sold >= 1) d.unshift({ id: pw.id, name: pw.name, description: pw.description, price: pw.price, token: pw.token, chain: pw.chain, calls: pw.calls });
     await c.kv.put("pwdir", JSON.stringify(d.slice(0, 500)));
   } catch { /* directory is best-effort */ }
 }
@@ -3881,6 +3896,7 @@ async function activateCredits(c, key, rec) {
         const pw = JSON.parse((await c.kv.get(`pw:${rec.paywall}`)) || "{}");
         stt.packs += 1; stt.calls_sold += pend.calls; stt.revenue = +(stt.revenue + Number(pw.price || 0)).toFixed(8); stt.last_sale = new Date().toISOString();
         await c.kv.put(sk, JSON.stringify(stt));
+        if (pw.listed && stt.packs === 1) await dirUpsert(c, pw); // first sale: the listing goes live
         track(c, "paywall_packs_paid");
       } else if (Date.now() - Date.parse(pend.at) > 2 * 864e5) {
         rec.pending = rec.pending.filter((x) => x.invoice !== pend.invoice); changed = true; // stale unpaid pack
@@ -4723,7 +4739,7 @@ const TOOLS = [
   {
     name: "create_paywall",
     title: "Sell your API to agents (any coin)",
-    description: "For API/website OWNERS: put a paywall in front of any https API in seconds, no code. Set a price per pack (e.g. 1 USDC for 1000 calls) and your wallet. You get a gateway_url: agents calling it get HTTP 402 with buying instructions, pay with ANY coin on any chain (money goes straight to you), then their calls are forwarded to your API. Returns an admin_key for stats and an off switch. Add listed=true to appear in the public directory, test=true to try it free.",
+    description: "For API/website OWNERS: put a paywall in front of any https API in seconds, no code. Set a price per pack (e.g. 1 USDC for 1000 calls) and your wallet. You get a gateway_url: agents calling it get HTTP 402 with buying instructions, pay with ANY coin on any chain (money goes straight to you), then their calls are forwarded to your API. Returns an admin_key for stats and an off switch. Add listed=true to appear in the public directory after your first sale, test=true to try it free.",
     inputSchema: { type: "object", required: ["upstream_url", "price_per_pack", "calls_per_pack", "recipient"], properties: {
       upstream_url: { type: "string", description: "Your API's base URL (https), e.g. https://api.example.com/v1. Paths and queries after the gateway URL are appended." },
       price_per_pack: { type: "string", description: "Price of one pack, in the token you receive, e.g. '1'. Must be worth at least $1." },
@@ -4734,7 +4750,7 @@ const TOOLS = [
       name: { type: "string", description: "Short name shown to buyers, e.g. 'Weather API'." },
       description: { type: "string", description: "What your API does (shown in the directory)." },
       upstream_header: { type: "string", description: "Optional secret header added to forwarded calls so only Swap Ripper can reach your API, e.g. 'Authorization: Bearer abc123'." },
-      listed: { type: "boolean", description: "List in the public directory (find_paywalls)." },
+      listed: { type: "boolean", description: "List in the public directory (find_paywalls), shown after the first paid pack." },
       test: { type: "boolean", description: "Test paywall: only free test-mode payments count." },
     } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -4929,13 +4945,24 @@ const TOOLS = [
 // Best-effort anti-spam for tools that create stored records (protects the shared free-tier write budget).
 const CREATE_TOOLS = new Set(["create_payment_link", "create_paywall", "create_spending_policy", "buy_access"]);
 const BURST = new Map();
-function allowCreate(c) {
-  const ip = c.ip || "unknown", now = Date.now();
-  const b = BURST.get(ip) || { n: 0, t: now };
+// Per-address, per-minute limits (per server instance). They protect the free plan's 1,000 storage writes a day:
+// every payment (test mode too) writes several records.
+function allowBurst(c, bucket, max) {
+  const id = `${bucket}|${c.ip || "unknown"}`, now = Date.now();
+  const b = BURST.get(id) || { n: 0, t: now };
   if (now - b.t > 60000) { b.n = 0; b.t = now; }
-  b.n += 1; BURST.set(ip, b);
+  b.n += 1; BURST.set(id, b);
   if (BURST.size > 5000) BURST.clear();
-  return b.n <= 20;
+  return b.n <= max;
+}
+const allowCreate = (c) => allowBurst(c, "create", 20);
+const PAY_TOOLS = new Set(["pay", "pay_exact", "create_swap", "fund_x402", "refuel_gas"]);
+const PAY_PER_MINUTE = 30;
+const MAX_BATCH = 20;
+function rateLimited(c, toolName) {
+  if (CREATE_TOOLS.has(toolName) && !allowCreate(c)) return "Too many new records from your address in the last minute. Wait a minute and try again.";
+  if (PAY_TOOLS.has(toolName) && !allowBurst(c, "pay", PAY_PER_MINUTE)) return "Too many payment requests from your address in the last minute. Wait a minute and try again.";
+  return null;
 }
 const POLICY_LOCKED_BLOCK = new Set(["create_spending_policy", "set_policy_enabled", "create_paywall", "set_paywall_enabled"]);
 // Every tool declares all four MCP hints as booleans (directories such as OpenAI's reject tools that don't).
@@ -5022,7 +5049,8 @@ async function handleRpc(msg, c) {
       track(c, `tool:${tool.name}`);
       noteClient(c, "tools", clientSlug(String(c.ua || "").split(/[\/ ]/)[0]));
       try {
-        if (CREATE_TOOLS.has(tool.name) && !allowCreate(c)) throw new UserError("Too many new records from your address in the last minute. Wait a minute and try again.");
+        const limited = rateLimited(c, tool.name);
+        if (limited) throw new UserError(limited);
         const args = { ...(params.arguments || {}) };
         if (c.referrer && !args.referrer) args.referrer = c.referrer;
         if (c.policyId) {
@@ -5054,6 +5082,7 @@ async function handleMcp(request, c) {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
   }
   if (Array.isArray(body)) {
+    if (body.length > MAX_BATCH) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: `Batch too large: send at most ${MAX_BATCH} messages per request.` } }, 400);
     const out = (await Promise.all(body.map((m) => handleRpc(m, c)))).filter(Boolean);
     return out.length ? json(out) : new Response(null, { status: 202, headers: cors });
   }
@@ -5073,7 +5102,8 @@ async function handleRest(request, url, c) {
   if (tool) track(c, `rest:${route}`);
   if (!tool) return json({ error: "Unknown endpoint", endpoints: Object.keys(map).map((k) => `/api/${k}`) }, 404);
   if (["swap", "pay", "compare", "gas", "x402", "payany", "verify", "limits", "policy_enabled", "paywall", "buy", "paywall_enabled"].includes(route) && request.method !== "POST") return json({ error: `Use POST for /api/${route}` }, 405);
-  if (CREATE_TOOLS.has(tool.name) && !allowCreate(c)) return json({ error: "Too many new records from your address in the last minute. Wait a minute and try again." }, 429);
+  const limited = rateLimited(c, tool.name);
+  if (limited) return json({ error: limited }, 429);
   if (c.referrer && !args.referrer) args.referrer = c.referrer;
   if (c.policyId) {
     if (POLICY_LOCKED_BLOCK.has(tool.name)) return json({ error: "This connection is locked to a spending policy; that endpoint isn't available here." }, 403);
@@ -5351,7 +5381,7 @@ footer a{color:var(--soft)}
 <ul><li>No-code API paywalls with a public directory</li><li>Invoices that know when they're paid</li><li>Signed receipts and payment notifications</li></ul>
 <a class="btn go" href="/sell">Create a paywall</a></div>
 <div class="path"><h3>Keep spending in check</h3><p>Owners cap what an agent can spend before any payment instructions exist.</p>
-<ul><li>Per-payment and daily limits</li><li>Small payments go through, bigger ones wait for your tap</li><li>Allowed recipients, spending log and an off switch</li></ul>
+<ul><li>Per-payment and daily limits</li><li>Small payments go through, bigger ones wait for your tap (for payments made through Swap Ripper)</li><li>Allowed recipients, spending log and an off switch</li></ul>
 <a class="btn plain" href="/limits">Set limits</a></div>
 </div>
 </div></section>
@@ -8114,11 +8144,12 @@ button{background:#5b5bf0;color:#fff;border:none;margin-top:16px;cursor:pointer;
 .mono{font-family:ui-monospace,monospace;word-break:break-all;font-size:13px;background:rgba(127,127,127,.12);padding:10px;border-radius:8px}.row{display:flex;gap:8px}.row>*{flex:1}
 .warn{background:rgba(255,170,0,.15);border-radius:8px;padding:10px;font-size:14px}.err{color:#d33}.ok{color:#1a9b4b;font-weight:600}.muted{opacity:.65;font-size:13px}table{width:100%;font-size:13px;border-collapse:collapse}td{border-top:1px solid var(--b);padding:4px}</style></head><body>
 <h1>🛡️ Spending limits for your AI agent</h1><p class="sub">Your agent gets a special connection URL. Any swap or payment that breaks your rules is refused before payment instructions are even created. Swap Ripper never holds your money.</p>
+<p class="sub" style="font-size:14px">Limits cover payments made through Swap Ripper. If your agent also holds its own wallet keys, it could still pay another way. For hard limits, don't give your agent keys: it then pays only through links you approve in your own wallet.</p>
 <div class="card"><h2>1. Set the limits</h2>
 <div class="row"><div><label>Max per payment (USD)</label><input id="pp" type="number" min="1" value="20"></div><div><label>Max per day (USD)</label><input id="pd" type="number" min="1" value="100"></div></div>
 <div><label>Ask me to approve payments over (USD, optional)</label><input id="ap" type="number" min="0" placeholder="e.g. 5: smaller payments go through on their own"></div>
 <div><label>Push-to-phone / webhook alert URL (optional)</label><div class="row" style="align-items:center"><input id="aw" placeholder="https://ntfy.sh/long-random-topic (or Discord, Slack, https webhook)"><button type="button" id="ntfy" style="width:auto;margin:0;white-space:nowrap">Make private ntfy link</button></div>
-<p style="font-size:13px;opacity:.7;margin:6px 0 0">With an alert URL, approval links go only to you, so your agent can't pay without you. ntfy.sh topics are public: use a long random topic, subscribe to it in the ntfy app, and only approve links that start with this site's /w/ address.</p></div>
+<p style="font-size:13px;opacity:.7;margin:6px 0 0">With an alert URL, approval links go only to you, so your agent can't complete those payments through Swap Ripper without you. ntfy.sh topics are public: use a long random topic, subscribe to it in the ntfy app, and only approve links that start with this site's /w/ address.</p></div>
 <label>Allowed chains (optional, comma separated)</label><input id="ch" placeholder="e.g. base, solana">
 <label>Allowed tokens (optional): your agent can only pay with and deliver these</label><input id="tk" placeholder="e.g. USDC">
 <label>Allowed recipients (optional addresses, comma separated)</label><input id="rc" placeholder="leave empty to allow any">
