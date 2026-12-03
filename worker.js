@@ -1772,7 +1772,11 @@ async function policyDirectPayment(c, a, src, dst, to, usd, what) {
       message: `This payment (~$${usd.toFixed(2)}) is over your owner's $${pol.p.approve_above_usd} auto-approve limit. Don't send it: ask your owner to pay ${what} themselves.` } };
   }
   await reservePolicySpend(c, pol, usd, isTest);
-  return { policy: { policy_id: pol.p.id, spent_today_usd: +(pol.spent + usd).toFixed(2), left_today_usd: +Math.max(pol.p.max_per_day_usd - pol.spent - usd, 0).toFixed(2), note: "Counted when payment instructions are issued." } };
+  // Same spending-log entry as a swap, so the owner's log matches today's total.
+  const [amt, sym] = String(what).split(" ");
+  const logged = { send_exactly: amt, send_token: { symbol: sym }, deposit_chain: src.blockchain, recipient_receives_exactly: what, recipient: to, deposit_address: null, route: "direct" };
+  await recordPolicySpend(c, pol, usd, logged, isTest);
+  return { policy: logged.policy || { policy_id: pol.p.id, spent_today_usd: +(pol.spent + usd).toFixed(2), left_today_usd: +Math.max(pol.p.max_per_day_usd - pol.spent - usd, 0).toFixed(2), note: "Counted when payment instructions are issued." } };
 }
 async function routeSwapInner(c, a, src, dst, units, recipient, refund, usd, exactOutput) {
   const isTest = isTrue(a.test);
@@ -8218,7 +8222,9 @@ document.getElementById("mk").onclick=async()=>{const o=document.getElementById(
 const show=(j)=>{const o=document.getElementById("sout");if(j.error){o.innerHTML='<p class="err">'+e(j.error)+'</p>';return;}
  let h='<p>'+(j.limits?('Spent today: <b>$'+e(j.spent_today_usd)+'</b> · left: <b>$'+e(j.left_today_usd)+'</b> · '+(j.limits.enabled?'<span class="ok">ON</span>':'<span class="err">OFF</span>')):e(j.message))+'</p>';
  if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td>'+e(x.at.slice(0,16).replace("T"," "))+'</td><td>$'+e(x.usd)+'</td><td>'+e(x.receive)+'</td></tr>').join("")+'</table>';
- else if(j.log)h+='<p class="muted">No payments yet.</p>';o.innerHTML=h;};
+ else if(j.log)h+='<p class="muted">No payments yet.</p>';
+ if(j.pending_approvals&&j.pending_approvals.length)h+='<h2>Waiting for your approval</h2><table>'+j.pending_approvals.map(x=>'<tr><td>'+e(String(x.at||"").slice(0,16).replace("T"," "))+'</td><td>$'+e(x.usd)+(x.test?' (test)':'')+'</td><td>'+e(x.receives||x.send)+'</td><td>'+(/^https:\\/\\/[^\\s"<>]+\\/w\\//.test(x.wallet_link||"")?'<a href="'+e(x.wallet_link)+'" target="_blank" rel="noopener">Review &amp; approve</a>':'')+'</td></tr>').join("")+'</table><p class="muted">Only approve payments you expect. Paid or refused ones stay listed until they expire.</p>';
+ o.innerHTML=h;};
 document.getElementById("st").onclick=async()=>show(await post("/api/policy",{policy_id:v("sid"),admin_key:v("sak")}));
 document.getElementById("off").onclick=async()=>show(await post("/api/policy_enabled",{policy_id:v("sid"),admin_key:v("sak"),enabled:false}));
 document.getElementById("on").onclick=async()=>show(await post("/api/policy_enabled",{policy_id:v("sid"),admin_key:v("sak"),enabled:true}));
