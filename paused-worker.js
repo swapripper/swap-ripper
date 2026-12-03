@@ -27,6 +27,7 @@ a{color:inherit}
 </main></body></html>`;
 
 export default {
+  async scheduled() {},
   async fetch(request) {
     const url = new URL(request.url);
 
