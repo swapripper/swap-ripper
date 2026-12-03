@@ -8058,67 +8058,129 @@ function qrSvg(text) {
 }
 const CHAIN_NAMES = { sol: "Solana", base: "Base", eth: "Ethereum", btc: "Bitcoin", arb: "Arbitrum", op: "Optimism", pol: "Polygon", bsc: "BNB Chain", avax: "Avalanche",
   gnosis: "Gnosis", bera: "Berachain", near: "NEAR", tron: "Tron", zec: "Zcash", doge: "Dogecoin", xrp: "XRP Ledger", ton: "TON", sui: "Sui", ltc: "Litecoin", aptos: "Aptos" };
+// Shared visual shell for /w, /pay, /limits, /sell and /terms: matches the homepage's brand palette & typography,
+// supports light and dark mode cleanly, and keeps every page crisp on 360px phones.
+const APP_FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">`;
+function appHead(title, desc, { width = 560, extraMeta = "", extraCss = "" } = {}) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${extraMeta}
+<title>${title}</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
+${desc ? `<meta name="description" content="${desc}">` : ""}${APP_FONTS}
+<style>
+:root{color-scheme:light dark;--bg:#EEF1F6;--card:#FFFFFF;--well:#F5F7FB;--ink:#14213D;--soft:#4A5878;--line:#D5DBE7;--brand:#6D3AED;--brand2:#5527D6;--teal:#0891B2;--ok:#0F8A5F;--warn:#B45309;--bad:#DC2626;--warnbg:rgba(245,158,11,.13);--warnln:rgba(217,119,6,.32);--badbg:rgba(220,38,38,.11);--badln:rgba(220,38,38,.28);--shadow:0 1px 2px rgba(20,33,61,.05),0 18px 40px -24px rgba(20,33,61,.22)}
+@media (prefers-color-scheme:dark){:root{--bg:#0B1220;--card:#121C30;--well:#0E1627;--ink:#ECF1FA;--soft:#94A6C6;--line:#243352;--brand:#7C4DFF;--brand2:#6938EF;--teal:#22D3EE;--ok:#10B981;--warn:#F59E0B;--bad:#F87171;--warnbg:rgba(245,158,11,.14);--warnln:rgba(245,158,11,.34);--badbg:rgba(239,68,68,.15);--badln:rgba(239,68,68,.35);--shadow:0 2px 8px rgba(0,0,0,.32),0 22px 46px -22px rgba(0,0,0,.70)}}
+*{box-sizing:border-box;min-width:0}html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse 95% 38% at 50% -8%,rgba(109,58,237,.13),rgba(8,145,178,.06) 46%,transparent 74%),var(--bg);color:var(--ink);font:15.5px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+@media (prefers-color-scheme:dark){body{background:radial-gradient(ellipse 95% 38% at 50% -8%,rgba(124,77,255,.22),rgba(34,211,238,.09) 46%,transparent 74%),var(--bg)}}
+.wrap{max-width:${width}px;margin:0 auto;padding:18px 16px 40px}
+a{color:var(--brand);text-underline-offset:3px}a:hover{opacity:.88}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px;border-radius:8px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 18px}
+.brand{display:inline-flex;align-items:center;gap:9px;font:700 18px/1 "Bricolage Grotesque",system-ui,sans-serif;color:var(--ink);text-decoration:none;letter-spacing:-.015em}
+.brand img{width:26px;height:26px;border-radius:7px;flex:none}
+nav.links{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+nav.links a{font-size:13.5px;font-weight:500;color:var(--soft);text-decoration:none;padding:6px 10px;border-radius:999px;transition:background .15s,color .15s}
+nav.links a:hover{color:var(--ink);background:var(--well)}
+nav.links a.on{color:var(--brand);background:rgba(109,58,237,.12);font-weight:600}
+.trust{font-size:12px;font-weight:600;color:var(--soft);background:var(--card);border:1px solid var(--line);padding:5px 10px;border-radius:999px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin:14px 0;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.card.accent::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,var(--brand),var(--teal))}
+h1{font:800 clamp(23px,5vw,28px)/1.12 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+h2{font:700 18px/1.2 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.01em;margin:0 0 10px}
+.steph{display:flex;align-items:center;gap:9px}.stepn{width:24px;height:24px;border-radius:999px;background:rgba(109,58,237,.14);color:var(--brand);font:700 13px "Bricolage Grotesque",system-ui,sans-serif;display:grid;place-items:center;flex:none}
+.sub{color:var(--soft);margin:0 0 12px;font-size:14.5px}.muted{color:var(--soft);font-size:13px}.center{text-align:center}
+.big{font:800 clamp(26px,6.5vw,34px)/1.08 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.02em;margin:4px 0}
+label{display:block;font-size:12.5px;font-weight:600;color:var(--soft);margin:13px 0 5px;letter-spacing:.01em}
+input,select,textarea{font:inherit;width:100%;padding:11px 13px;border-radius:11px;border:1px solid var(--line);background:var(--well);color:var(--ink);transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(109,58,237,.16)}
+button,.btn{font:600 15px/1.2 "Instrument Sans",system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:12px 16px;border-radius:11px;border:1px solid transparent;background:linear-gradient(135deg,var(--brand),#5B3DF5);color:#fff;margin-top:16px;cursor:pointer;text-decoration:none;box-shadow:0 8px 20px -8px rgba(109,58,237,.58);transition:transform .12s,filter .15s,box-shadow .15s}
+button:hover,.btn:hover{filter:brightness(1.06);transform:translateY(-1px);opacity:1}button:active,.btn:active{transform:none}
+button.sec,.btn.sec{background:var(--well);color:var(--ink);border-color:var(--line);box-shadow:none}button.sec:hover,.btn.sec:hover{border-color:var(--soft);filter:none}
+button:disabled{opacity:.5;cursor:not-allowed;transform:none;filter:none}
+.mono,code{font-family:"JetBrains Mono",ui-monospace,monospace}.mono{word-break:break-all;font-size:13px;background:var(--well);border:1px solid var(--line);padding:10px 12px;border-radius:10px}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}
+.warn{background:var(--warnbg);border:1px solid var(--warnln);border-radius:12px;padding:11px 13px;font-size:13.5px;margin:12px 0;line-height:1.5}
+.bad{background:var(--badbg);border:1px solid var(--badln)}.err{color:var(--bad);font-weight:500}.ok{color:var(--ok);font-weight:600}.hide{display:none}
+.box{background:var(--well);border:1px solid var(--line);border-radius:13px;padding:4px 14px;margin:14px 0}
+.box .lrow{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:13.5px}.box .lrow:last-child{border-bottom:0}
+.box .lrow span:first-child{color:var(--soft);flex:none}.box .lrow code{font-size:12.5px;word-break:break-all;text-align:right}
+.copy{width:auto;margin:0;padding:5px 11px;font-size:12.5px;border-radius:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none;flex:none}
+.copy:hover{border-color:var(--brand);color:var(--brand);transform:none;filter:none}
+.statusline{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:500;color:var(--soft);background:var(--well);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--teal);flex:none}@media (prefers-reduced-motion:no-preference){.dot{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{opacity:.22}}}
+table{width:100%;font-size:13px;border-collapse:collapse}td{border-top:1px solid var(--line);padding:8px 5px;vertical-align:top}
+footer.foot{margin-top:24px;padding-top:16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--soft);line-height:1.55}footer.foot a{color:var(--soft)}
+@media (max-width:460px){.card{padding:18px}.stack2{flex-direction:column;align-items:stretch}}
+${extraCss}
+</style></head><body><div class="wrap">`;
+}
+function appTop(active, badge) {
+  const nav = badge
+    ? `<span class="trust">${badge}</span>`
+    : `<nav class="links" aria-label="Primary"><a href="/pay"${active === "pay" ? ' class="on"' : ""}>Pay</a><a href="/limits"${active === "limits" ? ' class="on"' : ""}>Limits</a><a href="/sell"${active === "sell" ? ' class="on"' : ""}>Sell</a></nav>`;
+  return `<header class="top"><a class="brand" href="/"><img src="/icon.svg" alt="" width="26" height="26"><span>Swap Ripper</span></a>${nav}</header>`;
+}
+
 function walletPage(p) {
   const h = (s) => String(s ?? "").replace(/[&<>"']/g, (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[x]));
   const chain = CHAIN_NAMES[p.ch] || p.ch, w = walletUris(p);
   const dlMs = p.e ? Date.parse(p.e) : NaN, hasDl = Number.isFinite(dlMs);
   const expired = hasDl ? dlMs < Date.now() : (p.r === "fast" && Date.now() / 1000 - p.i > 15 * 60);
   const pay = expired ? "" : `<div class="qr">${qrSvg(w.uri)}</div>
-<p class="center muted">${w.addressOnly ? "Scan to copy the deposit address, then send the exact amount below." : `Scan with your phone wallet (MetaMask, Coinbase Wallet, Phantom, Trust and others), or tap below.`}</p>
-<div class="btns">${w.addressOnly ? "" : `<a class="btn main" href="${h(w.uri)}">Open in wallet</a>`}${w.metamask ? `<a class="btn" href="${h(w.metamask)}">Open in MetaMask</a>` : ""}</div>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pay ${h(p.a)} ${h(p.s)} · Swap Ripper</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><meta name="robots" content="noindex">
-<style>:root{color-scheme:light dark;--ink:#14213D;--b:rgba(127,127,127,.35)}*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;max-width:460px;margin:20px auto;padding:0 16px}
-h1{font-size:24px;margin:6px 0 2px}.big{font-size:30px;font-weight:700;margin:2px 0}.muted{opacity:.7;font-size:14px}.center{text-align:center}
-.qr{background:#fff;border-radius:14px;padding:10px;max-width:300px;margin:14px auto 6px}.qr svg{display:block;width:100%;height:auto}
-.btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0}.btn{display:inline-block;padding:12px 18px;border-radius:10px;border:1px solid var(--b);text-decoration:none;color:inherit;font-weight:600}
-.btn.main{background:#6D3AED;color:#fff;border-color:#6D3AED}.box{border:1px solid var(--b);border-radius:12px;padding:12px 14px;margin:12px 0}
-.row{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:6px 0}.row code{font-size:13px;word-break:break-all}.copy{font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid var(--b);background:none;color:inherit;cursor:pointer;flex:none}
-.warn{background:rgba(255,170,0,.15);border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0}.bad{background:rgba(220,40,40,.15)}.ok{color:#0F8A5F;font-weight:600}</style></head><body>
-<p class="muted"><a href="/" style="color:inherit">Swap Ripper</a></p>
-${p.t ? '<p class="warn bad"><b>Test payment.</b> Don\'t send anything: this is a practice payment with no real money.</p>' : ""}
-${p.ap ? '<p class="warn"><b>Your approval is needed.</b> This payment is over your agent\'s auto-approve limit, so your agent didn\'t send it. Check the details, then approve it in your wallet.</p>' : ""}
-<h1>Approve a payment</h1>
+<p class="center muted" style="margin:6px 0 12px">${w.addressOnly ? "Scan to copy the deposit address, then send the exact amount below." : `Scan with your phone wallet (MetaMask, Coinbase Wallet, Phantom, Trust and others), or tap below.`}</p>
+<div class="btns">${w.addressOnly ? "" : `<a class="btn main" href="${h(w.uri)}">Open in wallet</a>`}${w.metamask ? `<a class="btn sec" href="${h(w.metamask)}">Open in MetaMask</a>` : ""}</div>`;
+  return `${appHead(`Pay ${h(p.a)} ${h(p.s)} · Swap Ripper`, "", {
+    width: 472,
+    extraMeta: `<meta name="robots" content="noindex">`,
+    extraCss: `.qr{background:#fff;border-radius:16px;padding:12px;max-width:256px;margin:16px auto 8px;border:1px solid #D5DBE7;box-shadow:0 10px 26px -14px rgba(20,33,61,.35)}.qr svg{display:block;width:100%;height:auto}
+.btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0 4px}.btns .btn{margin-top:0;flex:1 1 160px}
+.netpill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--soft);background:var(--well);border:1px solid var(--line);border-radius:999px;padding:4px 11px;margin:4px 0 2px}`,
+  })}
+${appTop("", "Non-custodial · Signed link")}
+${p.t ? '<div class="warn bad"><b>Test payment.</b> Don\'t send anything: this is a practice payment with no real money.</div>' : ""}
+${p.ap ? '<div class="warn"><b>Your approval is needed.</b> This payment is over your agent\'s auto-approve limit, so your agent didn\'t send it. Check the details, then approve it in your wallet.</div>' : ""}
+<div class="card accent">
+<p class="muted" style="margin:0 0 2px;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;font-weight:600">Approve a payment</p>
 <p class="big">${h(p.a)} ${h(p.s)}</p>
-<p class="muted">on ${h(chain)}${p.ro ? ` · the recipient gets ${h(p.ro)}` : ""}</p>
-${expired ? '<p class="warn bad"><b>This payment has expired.</b> Don\'t send anything. Ask your agent to set up a new one.</p>' : pay}
-${p.m ? `<p class="warn bad"><b>Memo required: ${h(p.m)}</b>. Include this memo when you send, or the funds may be lost.</p>` : ""}
+<p class="muted" style="margin:4px 0 0"><span class="netpill">on ${h(chain)}</span>${p.ro ? ` · the recipient gets <b>${h(p.ro)}</b>` : ""}</p>
+${expired ? '<div class="warn bad" style="margin-top:14px"><b>This payment has expired.</b> Don\'t send anything. Ask your agent to set up a new one.</div>' : pay}
+${p.m ? `<div class="warn bad"><b>Memo required: ${h(p.m)}</b>. Include this memo when you send, or the funds may be lost.</div>` : ""}
 <div class="box">
-<div class="row"><span>Send exactly</span><span><code>${h(p.a)}</code> <button class="copy" data-c="${h(p.a)}">Copy</button></span></div>
-<div class="row"><span>To address</span><button class="copy" data-c="${h(p.to)}">Copy</button></div><div class="row"><code>${h(p.to)}</code></div>
-${p.m ? `<div class="row"><span>Memo</span><span><code>${h(p.m)}</code> <button class="copy" data-c="${h(p.m)}">Copy</button></span></div>` : ""}
-<div class="row"><span>Network</span><span>${h(chain)}</span></div>
-${p.rc ? `<div class="row"><span>Final recipient</span></div><div class="row"><code>${h(p.rc)}</code></div>` : ""}
+<div class="lrow"><span>Send exactly</span><span style="display:inline-flex;align-items:center;gap:8px"><code>${h(p.a)} ${h(p.s)}</code> <button class="copy" data-c="${h(p.a)}">Copy</button></span></div>
+<div class="lrow" style="flex-direction:column;align-items:stretch;gap:5px"><div class="row" style="justify-content:space-between"><span>To address</span><button class="copy" data-c="${h(p.to)}">Copy</button></div><code style="text-align:left">${h(p.to)}</code></div>
+${p.m ? `<div class="lrow"><span>Memo</span><span style="display:inline-flex;align-items:center;gap:8px"><code>${h(p.m)}</code> <button class="copy" data-c="${h(p.m)}">Copy</button></span></div>` : ""}
+<div class="lrow"><span>Network</span><span style="font-weight:600">${h(chain)}</span></div>
+${p.rc ? `<div class="lrow" style="flex-direction:column;align-items:stretch;gap:4px"><span>Final recipient</span><code style="text-align:left">${h(p.rc)}</code></div>` : ""}
 </div>
-<p id="st" class="center">${expired ? "" : "Waiting for your payment…"}</p>
-<p class="muted">${hasDl ? `Send before <span id="dl" data-t="${h(p.e)}">${h(new Date(dlMs).toUTCString())}</span>. ` : "Send it right away: this quote is short-lived. "}Send exactly this amount of ${h(p.s)} on ${h(chain)}. A different token, network or amount can be lost or refunded.</p>
-<p class="warn">Your AI agent set up this payment using Swap Ripper. Only approve it if you asked for it and you trust the recipient. Swap Ripper never holds your money. <a href="/terms" style="color:inherit">Terms</a></p>
-<p class="muted center" style="margin-top:22px">Want your own agent to pay and get paid like this? <a href="/" style="color:inherit">Swap Ripper</a> is free to connect.</p>
+${expired ? '<p id="st" class="center muted"></p>' : '<div id="st" class="statusline"><span class="dot"></span><span>Waiting for your payment…</span></div>'}
+<p class="muted" style="margin:10px 0 0">${hasDl ? `Send before <span id="dl" data-t="${h(p.e)}">${h(new Date(dlMs).toUTCString())}</span>. ` : "Send it right away: this quote is short-lived. "}Send exactly this amount of ${h(p.s)} on ${h(chain)}. A different token, network or amount can be lost or refunded.</p>
+</div>
+<div class="warn">Your AI agent set up this payment using Swap Ripper. Only approve it if you asked for it and you trust the recipient. Swap Ripper never holds your money. <a href="/terms" style="color:inherit">Terms</a></div>
+<p class="muted center" style="margin-top:18px">Want your own agent to pay and get paid like this? <a href="/">Swap Ripper</a> is free to connect.</p>
+</div>
 <script>
 const dl=document.getElementById("dl");if(dl)try{dl.textContent=new Date(dl.dataset.t).toLocaleString([], {dateStyle:"medium",timeStyle:"short"});}catch{}
-document.querySelectorAll(".copy").forEach((b)=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.c);b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1500);}catch{}});
+document.querySelectorAll(".copy").forEach((b)=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.c);b.textContent="Copied ✓";setTimeout(()=>b.textContent="Copy",1500);}catch{}});
 ${expired ? "" : `const st=document.getElementById("st");
 const poll=async()=>{try{const s=await (await fetch("/api/status?"+new URLSearchParams({deposit_address:${JSON.stringify(p.to)},deposit_memo:${JSON.stringify(p.m || "")},route:${JSON.stringify(p.r || "")},wait_seconds:20}))).json();
-if(s.status==="SUCCESS"){st.innerHTML='<span class="ok">Paid. The recipient has been paid.</span>';return;}
-if(s.status==="REFUNDED"||s.status==="FAILED"){st.textContent=s.meaning||("Status: "+s.status);return;}
-if(s.status==="PROCESSING"||s.status==="KNOWN_DEPOSIT_TX")st.textContent="Payment received, delivering…";
+if(s.status==="SUCCESS"){st.innerHTML='<span class="ok">✓ Paid. The recipient has been paid.</span>';return;}
+if(s.status==="REFUNDED"||s.status==="FAILED"){st.innerHTML='<span class="err">'+(s.meaning||("Status: "+s.status)).replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span>';return;}
+if(s.status==="PROCESSING"||s.status==="KNOWN_DEPOSIT_TX")st.innerHTML='<span class="dot"></span><span>Payment received, delivering…</span>';
 if(s.status==="INCOMPLETE_DEPOSIT")st.textContent=s.meaning||"Deposit was incomplete.";}catch{}setTimeout(poll,4000);};poll();`}
 </script></body></html>`;
 }
 
 function termsPage(origin) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Terms of Service · Swap Ripper</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<meta name="description" content="Terms of Service and risk notice for Swap Ripper, non-custodial payment software for AI agents.">
-<style>:root{color-scheme:light dark;--b:rgba(127,127,127,.35)}*{box-sizing:border-box}body{font:16px/1.6 system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 18px}
-h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 6px}p,li{max-width:68ch}.muted{opacity:.7;font-size:14px}
-.box{border:1px solid var(--b);border-radius:12px;padding:14px 18px;background:rgba(255,170,0,.10)}a{color:inherit}</style></head><body>
-<p class="muted"><a href="/">Swap Ripper</a></p>
+  return `${appHead("Terms of Service · Swap Ripper", "Terms of Service and risk notice for Swap Ripper, non-custodial payment software for AI agents.", {
+    width: 740,
+    extraCss: `.doc h2{margin:24px 0 6px;font-size:17.5px}.doc p,.doc li{max-width:68ch;font-size:15px}.doc ul{padding-left:20px}.doc li{margin:5px 0}.summary{background:var(--warnbg);border:1px solid var(--warnln);border-radius:14px;padding:14px 18px;margin:16px 0}`,
+  })}
+${appTop("terms")}
+<div class="card accent doc">
 <h1>Terms of Service</h1>
-<p class="muted">Last updated: November 29, 2026</p>
+<p class="muted" style="margin:0 0 12px">Last updated: November 29, 2026</p>
 
-<div class="box"><b>The short version.</b>
-<ul>
+<div class="summary"><b>The short version.</b>
+<ul style="margin:8px 0 0">
 <li>Swap Ripper is software. It never holds your money. Payments run through third-party networks (NEAR Intents and Relay).</li>
 <li>Using Swap Ripper means using those networks too, so their terms apply to you as well (see section 3).</li>
 <li>Crypto payments can't be reversed. If you or your agent send to a wrong address, the money is gone, and we can't get it back.</li>
@@ -8203,104 +8265,100 @@ h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 6px}p,li{max-wi
 
 <h2>17. Contact</h2>
 <p>Questions or problems: open an issue on <a href="https://github.com/swapripper/swap-ripper/issues">GitHub</a>.</p>
-</body></html>`;
+</div></div></body></html>`;
 }
 
 function sellPage() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sell your API to AI agents, paid in any crypto · Swap Ripper</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<meta name="description" content="Put a paywall in front of any API in 60 seconds. AI agents pay with any coin on any chain, straight to your wallet. No code, non-custodial.">
-<style>:root{color-scheme:light dark;--b:rgba(127,127,127,.35)}*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;max-width:600px;margin:32px auto;padding:0 16px}
-.card{border:1px solid var(--b);border-radius:14px;padding:20px;margin:14px 0}h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px}.sub{opacity:.75;margin:0 0 10px}
-label{display:block;font-size:13px;opacity:.8;margin:12px 0 4px}input,button,textarea{font:inherit;width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--b);background:transparent;color:inherit}
-input[type=checkbox]{width:auto;margin-right:6px}.chk{display:flex;align-items:center;margin-top:12px;font-size:14px}
-button{background:#5b5bf0;color:#fff;border:none;margin-top:16px;cursor:pointer;font-weight:600}button.sec{background:transparent;color:inherit;border:1px solid var(--b)}
-.mono{font-family:ui-monospace,monospace;word-break:break-all;font-size:13px;background:rgba(127,127,127,.12);padding:10px;border-radius:8px}.row{display:flex;gap:8px}.row>*{flex:1}
-.warn{background:rgba(255,170,0,.15);border-radius:8px;padding:10px;font-size:14px}.err{color:#d33}.ok{color:#1a9b4b;font-weight:600}.muted{opacity:.65;font-size:13px}ol{padding-left:18px}</style></head><body>
-<h1>💸 Sell your API to AI agents</h1><p class="sub">Paste your API's address, set a price, add your wallet. Agents pay with <b>any coin on any chain</b>, the money goes <b>straight to you</b>, and their calls go through. No code, no account.</p>
-<div class="card"><h2>Create a paywall</h2>
+  return `${appHead("Sell your API to AI agents, paid in any crypto · Swap Ripper", "Put a paywall in front of any API in 60 seconds. AI agents pay with any coin on any chain, straight to your wallet. No code, non-custodial.", {
+    width: 620,
+    extraCss: `input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--brand);flex:none}.chk{display:flex;align-items:center;gap:9px;margin-top:12px;font-size:14px;font-weight:400;color:var(--ink);cursor:pointer}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 4px}.stat{background:var(--well);border:1px solid var(--line);border-radius:12px;padding:11px 13px}.stat small{display:block;font-size:11.5px;color:var(--soft);font-weight:600;text-transform:uppercase;letter-spacing:.04em}.stat b{font:700 20px "Bricolage Grotesque",system-ui,sans-serif}
+ol.how{padding-left:20px;margin:8px 0 12px}ol.how li{margin:6px 0;font-size:14.5px}`,
+  })}
+${appTop("sell")}
+<h1>Sell your API to AI agents</h1>
+<p class="sub">Paste your API's address, set a price, add your wallet. Agents pay with <b>any coin on any chain</b>, the money goes <b>straight to you</b>, and their calls go through. No code, no account.</p>
+<div class="card accent"><h2 class="steph"><span class="stepn">1</span>Create a paywall</h2>
 <label>Your API's base URL (https)</label><input id="up" placeholder="https://api.example.com/v1">
-<div class="row"><div><label>Price per pack</label><input id="pr" value="1"></div><div><label>Calls per pack</label><input id="cl" type="number" value="1000"></div></div>
-<div class="row"><div><label>You receive (token)</label><input id="tk" value="USDC"></div><div><label>On chain</label><input id="ch" value="base"></div></div>
+<div class="row stack2"><div><label>Price per pack</label><input id="pr" value="1"></div><div><label>Calls per pack</label><input id="cl" type="number" value="1000"></div></div>
+<div class="row stack2"><div><label>You receive (token)</label><input id="tk" value="USDC"></div><div><label>On chain</label><input id="ch" value="base"></div></div>
 <label>Your wallet address (on that chain)</label><input id="rc" placeholder="0x...">
 <label>Name</label><input id="nm" placeholder="e.g. Weather API">
 <label>What it does (shown to buyers)</label><input id="ds" placeholder="e.g. Hourly forecasts for any city">
 <label>Optional secret header for your API</label><input id="hd" placeholder="Authorization: Bearer your-key">
 <label class="chk"><input type="checkbox" id="ls" checked> List it in the public directory agents search</label>
 <label class="chk"><input type="checkbox" id="ts"> Test mode (free fake payments, for trying it out)</label>
-<button id="mk">Create paywall</button><p class="muted">By creating a paywall you agree to the <a href="/terms">Terms of Service</a>. You are responsible for the API you sell.</p><div id="out"></div></div>
-<div class="card"><h2>Your sales</h2><label>Paywall ID</label><input id="sid" placeholder="pw_..."><label>Admin key</label><input id="sak" type="password" placeholder="adm_...">
-<div class="row"><button class="sec" id="st">Show stats</button><button class="sec" id="off">Switch OFF</button><button class="sec" id="on">Switch ON</button></div><div id="sout"></div></div>
-<div class="card"><h2>How agents buy</h2><ol><li>They call your gateway URL and get a <b>402</b> with instructions.</li><li>They buy a pack with any coin (Swap Ripper's <code>pay</code> tool does it in one step).</li><li>They call again with their access key; requests are forwarded to your API with credits counted down.</li></ol>
-<p class="muted">Swap Ripper never holds money: each buyer's payment goes directly to your wallet. You get signed receipts and a sales tally.</p></div>
-<p class="muted"><a href="/">Swap Ripper</a> · Don't paywall APIs you don't own or have rights to resell. Not available in sanctioned jurisdictions.</p>
+<button id="mk">Create paywall</button><p class="muted" style="margin:10px 0 0">By creating a paywall you agree to the <a href="/terms">Terms of Service</a>. You are responsible for the API you sell.</p><div id="out"></div></div>
+<div class="card"><h2 class="steph"><span class="stepn">2</span>Your sales</h2><label>Paywall ID</label><input id="sid" placeholder="pw_..."><label>Admin key</label><input id="sak" type="password" placeholder="adm_...">
+<div class="row" style="flex-wrap:wrap"><button class="sec" id="st" style="flex:1 1 30%">Show stats</button><button class="sec" id="off" style="flex:1 1 30%">Switch OFF</button><button class="sec" id="on" style="flex:1 1 30%">Switch ON</button></div><div id="sout"></div></div>
+<div class="card"><h2>How agents buy</h2><ol class="how"><li>They call your gateway URL and get a <b>402</b> with instructions.</li><li>They buy a pack with any coin (Swap Ripper's <code>pay</code> tool does it in one step).</li><li>They call again with their access key; requests are forwarded to your API with credits counted down.</li></ol>
+<p class="muted" style="margin:0">Swap Ripper never holds money: each buyer's payment goes directly to your wallet. You get signed receipts and a sales tally.</p></div>
+<footer class="foot"><a href="/">Swap Ripper</a> · Don't paywall APIs you don't own or have rights to resell. Not available in sanctioned jurisdictions. Non-custodial software, provided as-is. Check every address before you send; crypto sent to a wrong address can't be recovered. <a href="/terms">Terms of Service</a></footer>
+</div>
 <script>
 const e=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const post=async(p,b)=>(await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})).json();
 const v=(id)=>document.getElementById(id).value.trim(), on=(id)=>document.getElementById(id).checked;
-document.getElementById("mk").onclick=async()=>{const o=document.getElementById("out");o.innerHTML="<p>Creating…</p>";
+document.getElementById("mk").onclick=async()=>{const o=document.getElementById("out");o.innerHTML='<p class="muted">Creating…</p>';
  const b={upstream_url:v("up"),price_per_pack:v("pr"),calls_per_pack:Number(v("cl")),token:v("tk"),chain:v("ch"),recipient:v("rc"),name:v("nm"),description:v("ds"),listed:on("ls"),test:on("ts")};
  if(v("hd"))b.upstream_header=v("hd");
  const j=await post("/api/paywall",b);
  if(j.error){o.innerHTML='<p class="err">'+e(j.error)+'</p>';return;}
  document.getElementById("sid").value=j.paywall_id;
- o.innerHTML='<p class="ok">Your paywall is live.</p><label>Share this URL with agents</label><div class="mono">'+e(j.gateway_url)+'</div>'+
+ o.innerHTML='<p class="ok" style="margin-top:16px">✓ Your paywall is live.</p><label>Share this URL with agents</label><div class="mono">'+e(j.gateway_url)+'</div>'+
  '<label>Price</label><div class="mono">'+e(j.price)+' for '+e(j.calls_per_pack)+' calls ('+e(j.price_per_call)+' per call)</div>'+
  '<label>Paywall ID</label><div class="mono">'+e(j.paywall_id)+'</div><label>Admin key: save it now, it is shown only once</label><div class="mono">'+e(j.admin_key)+'</div>'+
  '<p class="warn">Keep the admin key private. It is the only way to see sales and switch the paywall off.</p>';};
 const show=(j)=>{const o=document.getElementById("sout");if(j.error){o.innerHTML='<p class="err">'+e(j.error)+'</p>';return;}
- o.innerHTML=j.stats?('<p>Packs sold: <b>'+e(j.stats.packs)+'</b> · Calls sold: <b>'+e(j.stats.calls_sold)+'</b> · Calls served: <b>'+e(j.stats.calls_served)+'</b> · Revenue: <b>'+e(j.stats.revenue)+'</b> · '+(j.enabled?'<span class="ok">ON</span>':'<span class="err">OFF</span>')+'</p>'):'<p>'+e(j.message)+'</p>';};
+ o.innerHTML=j.stats?('<div class="stats"><div class="stat"><small>Packs sold</small><b>'+e(j.stats.packs)+'</b></div><div class="stat"><small>Revenue</small><b>'+e(j.stats.revenue)+'</b></div><div class="stat"><small>Calls sold</small><b>'+e(j.stats.calls_sold)+'</b></div><div class="stat"><small>Calls served</small><b>'+e(j.stats.calls_served)+'</b></div></div><p class="muted">Status: '+(j.enabled?'<span class="ok">ON</span>':'<span class="err">OFF</span>')+'</p>'):'<p style="margin-top:12px">'+e(j.message)+'</p>';};
 document.getElementById("st").onclick=async()=>show(await post("/api/paywall_stats",{paywall_id:v("sid"),admin_key:v("sak")}));
 document.getElementById("off").onclick=async()=>show(await post("/api/paywall_enabled",{paywall_id:v("sid"),admin_key:v("sak"),enabled:false}));
 document.getElementById("on").onclick=async()=>show(await post("/api/paywall_enabled",{paywall_id:v("sid"),admin_key:v("sak"),enabled:true}));
-</script><p class="muted" style="margin-top:28px;font-size:13px;opacity:.65">Non-custodial software, provided as-is. Check every address before you send; crypto sent to a wrong address can\'t be recovered. <a href="/terms">Terms of Service</a></p></body></html>`;
+</script></body></html>`;
 }
 
 function limitsPage() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Agent Remote">
-<title>Set spending limits for your AI agent · Swap Ripper</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<meta name="description" content="Cap what your AI agent can spend in crypto: per payment, per day, chains, tokens, recipients. Instant off switch. Non-custodial.">
-<style>:root{color-scheme:light dark;--b:rgba(127,127,127,.35)}*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:28px auto;padding:0 16px}
-.card{border:1px solid var(--b);border-radius:14px;padding:20px;margin:14px 0}h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px}.sub{opacity:.7;margin:0 0 10px;font-size:14px}
-label{display:block;font-size:13px;opacity:.8;margin:12px 0 4px}input,button{font:inherit;width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--b);background:transparent;color:inherit}
-button{background:#5b5bf0;color:#fff;border:none;margin-top:16px;cursor:pointer;font-weight:600}button.sec{background:transparent;color:inherit;border:1px solid var(--b)}
-button.kill{background:#dc2626;color:#fff;font-size:17px;padding:14px 16px}button.go{background:#0f8a5f;color:#fff;font-size:17px;padding:14px 16px}
-button.sm{width:auto;margin:0;padding:7px 12px;font-size:13px;white-space:nowrap}button:disabled{opacity:.55}
-.mono{font-family:ui-monospace,monospace;word-break:break-all;font-size:13px;background:rgba(127,127,127,.12);padding:10px;border-radius:8px}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
-.warn{background:rgba(255,170,0,.15);border-radius:8px;padding:10px;font-size:14px}.err{color:#d33}.ok{color:#1a9b4b;font-weight:600}.muted{opacity:.65;font-size:13px}
-.hide{display:none}.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.02em}
-.pill.on{background:rgba(15,138,95,.18);color:#0f8a5f}.pill.off{background:rgba(220,38,38,.18);color:#dc2626}
-.tag{display:inline-block;padding:3px 8px;border-radius:8px;border:1px solid var(--b);font-size:12px;margin:4px 6px 0 0;opacity:.85}
-.bar{height:10px;border-radius:999px;background:rgba(127,127,127,.2);overflow:hidden;margin:8px 0 6px}.bar>div{height:100%;border-radius:999px;background:#5b5bf0;transition:width .25s}
-.bar>div.hi{background:#d97706}.bar>div.max{background:#dc2626}.big{font-size:26px;font-weight:700;margin:4px 0 0}
-.apr{border:1px solid rgba(255,170,0,.45);background:rgba(255,170,0,.08);border-radius:12px;padding:12px 14px;margin:10px 0}
-.apr a.btn{display:block;text-align:center;background:#5b5bf0;color:#fff;text-decoration:none;font-weight:600;padding:10px 14px;border-radius:10px;margin-top:10px}
-table{width:100%;font-size:13px;border-collapse:collapse}td{border-top:1px solid var(--b);padding:6px 4px}</style></head><body>
-<div id="rcard" class="card hide">
-<div class="row" style="justify-content:space-between;align-items:flex-start"><div style="flex:1"><h1 id="rtitle" style="margin:0;font-size:20px;line-height:1.25">🛡️ Agent Remote</h1><p class="muted" id="rsub" style="margin:2px 0 0"></p></div><span id="rbadge" class="pill on" style="flex:none;margin-left:8px">ON</span></div>
-<div id="rbody" style="margin-top:10px"><p class="muted">Loading agent status…</p></div>
+  return `${appHead("Set spending limits for your AI agent · Swap Ripper", "Cap what your AI agent can spend in crypto: per payment, per day, chains, tokens, recipients. Instant off switch. Non-custodial.", {
+    width: 580,
+    extraMeta: `<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Agent Remote">`,
+    extraCss: `button.kill{background:linear-gradient(135deg,#dc2626,#b91c1c);color:#fff;font-size:16.5px;padding:14px 16px;box-shadow:0 8px 20px -8px rgba(220,38,38,.55)}
+button.go{background:linear-gradient(135deg,#0f8a5f,#059669);color:#fff;font-size:16.5px;padding:14px 16px;box-shadow:0 8px 20px -8px rgba(15,138,95,.5)}
+button.sm{width:auto;margin:0;padding:8px 12px;font-size:13px;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;letter-spacing:.04em}
+.pill.on{background:rgba(15,138,95,.15);color:var(--ok);border:1px solid rgba(15,138,95,.3)}.pill.off{background:rgba(220,38,38,.15);color:var(--bad);border:1px solid rgba(220,38,38,.3)}
+.tag{display:inline-block;padding:4px 9px;border-radius:999px;background:var(--well);border:1px solid var(--line);font-size:12px;font-weight:500;margin:6px 6px 0 0;color:var(--soft)}
+.bar{height:10px;border-radius:999px;background:var(--well);border:1px solid var(--line);overflow:hidden;margin:10px 0 6px}.bar>div{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--brand),var(--teal));transition:width .25s}
+.bar>div.hi{background:linear-gradient(90deg,#d97706,#f59e0b)}.bar>div.max{background:linear-gradient(90deg,#dc2626,#ef4444)}
+.apr{border:1px solid var(--warnln);background:var(--warnbg);border-radius:14px;padding:14px;margin:10px 0}
+.apr a.btn{margin-top:12px}`,
+  })}
+${appTop("limits")}
+<div id="rcard" class="card accent hide">
+<div class="row" style="justify-content:space-between;align-items:flex-start"><div style="flex:1"><h1 id="rtitle" style="margin:0;font-size:20px;line-height:1.25">Agent Remote</h1><p class="muted" id="rsub" style="margin:3px 0 0"></p></div><span id="rbadge" class="pill on" style="flex:none;margin-left:8px">ON</span></div>
+<div id="rbody" style="margin-top:12px"><p class="muted">Loading agent status…</p></div>
 <div class="row" style="margin-top:14px;flex-wrap:wrap"><button type="button" class="sec sm" id="rref" style="flex:1 1 30%">Refresh</button><button type="button" class="sec sm" id="rcopy" style="flex:1 1 30%">Copy link</button><button type="button" class="sec sm" id="rcsv" style="flex:1 1 30%">CSV</button></div>
-<p class="muted" style="margin:10px 0 0">Tip: bookmark this page or tap Share → <b>Add to Home Screen</b> on your phone for one-tap control. Your admin key sits after <code>#</code> in this link, so it never appears in a web address our server sees or logs; the page sends it only inside its own requests. Keep this link private: anyone with it can see your log and switch spending on or off. <a href="/limits" id="rnew" style="color:inherit">Set up another agent</a></p>
+<p class="muted" style="margin:12px 0 0">Tip: bookmark this page or tap Share → <b>Add to Home Screen</b> on your phone for one-tap control. Your admin key sits after <code>#</code> in this link, so it never appears in a web address our server sees or logs; the page sends it only inside its own requests. Keep this link private: anyone with it can see your log and switch spending on or off. <a href="/limits" id="rnew">Set up another agent</a></p>
 </div>
 <div id="setup">
-<h1>🛡️ Spending limits for your AI agent</h1><p class="sub">Your agent gets a special connection URL. Any swap or payment that breaks your rules is refused before payment instructions are even created. Swap Ripper never holds your money.</p>
-<p class="sub" style="font-size:14px">Limits cover payments made through Swap Ripper. If your agent also holds its own wallet keys, it could still pay another way. For hard limits, don't give your agent keys: it then pays only through links you approve in your own wallet.</p>
-<div class="card"><h2>1. Set the limits</h2>
-<div class="row"><div><label>Max per payment (USD)</label><input id="pp" type="number" min="1" value="20"></div><div><label>Max per day (USD)</label><input id="pd" type="number" min="1" value="100"></div></div>
+<h1>Spending limits for your AI agent</h1>
+<p class="sub">Your agent gets a special connection URL. Any swap or payment that breaks your rules is refused before payment instructions are even created. Swap Ripper never holds your money.</p>
+<p class="muted" style="margin:0 0 14px">Limits cover payments made through Swap Ripper. If your agent also holds its own wallet keys, it could still pay another way. For hard limits, don't give your agent keys: it then pays only through links you approve in your own wallet.</p>
+<div class="card accent"><h2 class="steph"><span class="stepn">1</span>Set the limits</h2>
+<div class="row stack2"><div><label>Max per payment (USD)</label><input id="pp" type="number" min="1" value="20"></div><div><label>Max per day (USD)</label><input id="pd" type="number" min="1" value="100"></div></div>
 <div><label>Ask me to approve payments over (USD, optional)</label><input id="ap" type="number" min="0" placeholder="e.g. 5: smaller payments go through on their own"></div>
-<div><label>Push-to-phone / webhook alert URL (optional)</label><div class="row" style="align-items:center"><input id="aw" placeholder="https://ntfy.sh/long-random-topic (or Discord, Slack, https webhook)"><button type="button" id="ntfy" style="width:auto;margin:0;white-space:nowrap">Make private ntfy link</button></div>
-<p style="font-size:13px;opacity:.7;margin:6px 0 0">With an alert URL, approval links go only to you, so your agent can't complete those payments through Swap Ripper without you. ntfy.sh topics are public: use a long random topic, subscribe to it in the ntfy app, and only approve links that start with this site's /w/ address.</p></div>
-<label>Allowed chains (optional, comma separated)</label><input id="ch" placeholder="e.g. base, solana">
-<label>Allowed tokens (optional): your agent can only pay with and deliver these</label><input id="tk" placeholder="e.g. USDC">
+<div><label>Push-to-phone / webhook alert URL (optional)</label><div class="row stack2" style="align-items:center"><input id="aw" placeholder="https://ntfy.sh/long-random-topic (or Discord, Slack, https webhook)"><button type="button" class="sec sm" id="ntfy" style="flex:none;padding:11px 13px">Make private ntfy link</button></div>
+<p class="muted" style="margin:6px 0 0">With an alert URL, approval links go only to you, so your agent can't complete those payments through Swap Ripper without you. ntfy.sh topics are public: use a long random topic, subscribe to it in the ntfy app, and only approve links that start with this site's /w/ address.</p></div>
+<div class="row stack2"><div><label>Allowed chains (optional)</label><input id="ch" placeholder="e.g. base, solana"></div><div><label>Allowed tokens (optional)</label><input id="tk" placeholder="e.g. USDC"></div></div>
+<p class="muted" style="margin:5px 0 0">Allowed tokens: your agent can only pay with and deliver these.</p>
 <label>Allowed recipients (optional addresses, comma separated)</label><input id="rc" placeholder="leave empty to allow any">
 <label>Name (optional)</label><input id="lb" placeholder="e.g. research agent">
 <button id="mk">Create limits</button><div id="out"></div></div>
-<div class="card"><h2>2. Check spending or switch it off</h2>
+<div class="card"><h2 class="steph"><span class="stepn">2</span>Check spending or switch it off</h2>
 <label>Policy ID</label><input id="sid" placeholder="pol_..."><label>Admin key</label><input id="sak" placeholder="adm_..." type="password">
-<div class="row"><button class="sec" id="st">Show spending</button><button class="sec" id="off">Switch OFF</button><button class="sec" id="on">Switch ON</button></div><div id="sout"></div></div>
+<div class="row" style="flex-wrap:wrap"><button class="sec" id="st" style="flex:1 1 30%">Show spending</button><button class="sec" id="off" style="flex:1 1 30%">Switch OFF</button><button class="sec" id="on" style="flex:1 1 30%">Switch ON</button></div><div id="sout"></div></div>
 </div>
-<p class="muted"><a href="/">Swap Ripper</a> · Limits apply to swaps and payments made through the policy URL. Spending is counted when payment instructions are issued.</p>
+<footer class="foot"><a href="/">Swap Ripper</a> · Limits apply to swaps and payments made through the policy URL. Spending is counted when payment instructions are issued. Non-custodial software, provided as-is. Check every address before you send; crypto sent to a wrong address can't be recovered. <a href="/terms">Terms of Service</a></footer>
+</div>
 <script>
 const e=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const post=async(p,b)=>(await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})).json();
@@ -8313,14 +8371,14 @@ const csvCell=(x)=>{let s=String(x??"");if(/^[=+\\-@\\t\\r]/.test(s))s="'"+s;ret
 const makeCsv=(log)=>["time_utc,usd,send,receive,recipient,route,deposit_address",...(log||[]).map(x=>[x.at,x.usd,x.send,x.receive,x.recipient,x.route,x.deposit_address||""].map(csvCell).join(","))].join("\\n");
 let lastData=null, rCred=null, rTimer=null;
 document.getElementById("ntfy").onclick=()=>{const al="abcdefghijkmnpqrstuvwxyz23456789",r=crypto.getRandomValues(new Uint8Array(24));document.getElementById("aw").value="https://ntfy.sh/sr-"+Array.from(r,(x)=>al[x%32]).join("");};
-document.getElementById("mk").onclick=async()=>{const o=document.getElementById("out");o.innerHTML="<p>Creating…</p>";
+document.getElementById("mk").onclick=async()=>{const o=document.getElementById("out");o.innerHTML='<p class="muted">Creating…</p>';
  const j=await post("/api/limits",{max_per_payment_usd:Number(v("pp")),max_per_day_usd:Number(v("pd")),approve_above_usd:v("ap")===""?undefined:Number(v("ap")),approval_webhook_url:v("aw")||undefined,allowed_chains:v("ch"),allowed_tokens:v("tk"),allowed_recipients:v("rc"),label:v("lb")});
  if(j.error){o.innerHTML='<p class="err">'+e(j.error)+'</p>';return;}
  document.getElementById("sid").value=j.policy_id;document.getElementById("sak").value=j.admin_key;
  const ru=remoteUrl(j.policy_id,j.admin_key);
- o.innerHTML='<p class="ok">Done.</p><label>Give your agent this MCP URL (instead of the normal one)</label><div class="mono">'+e(j.agent_mcp_url)+'</div>'+
+ o.innerHTML='<p class="ok" style="margin-top:16px">✓ Done.</p><label>Give your agent this MCP URL (instead of the normal one)</label><div class="mono">'+e(j.agent_mcp_url)+'</div>'+
  '<label>Phone Remote Control link (bookmark or Add to Home Screen)</label><div class="mono">'+e(ru)+'</div>'+
- '<div class="row" style="margin-top:8px"><button type="button" id="openrc" style="margin:0">Open Remote Control</button><button type="button" class="sec" id="copyrc" style="margin:0">Copy remote link</button></div>'+
+ '<div class="row stack2" style="margin-top:8px"><button type="button" id="openrc" style="margin:0">Open Remote Control</button><button type="button" class="sec" id="copyrc" style="margin:0">Copy remote link</button></div>'+
  '<label>Policy ID</label><div class="mono">'+e(j.policy_id)+'</div><label>Admin key: save it now, it is shown only once</label><div class="mono">'+e(j.admin_key)+'</div>'+
  (j.approval_alerts?'<label>Approval alerts enabled</label><div class="mono">'+e(j.approval_alerts.url)+'</div><label>Webhook signing secret (for generic webhooks)</label><div class="mono">'+e(j.approval_alerts.secret)+'</div>':'')+
  '<p class="warn">Keep your admin key and Remote Control link private (the key sits after # in the link, so it never appears in web addresses our server logs). Anyone with it can see the log and switch spending off.</p>';
@@ -8336,14 +8394,14 @@ const renderRemote=(j)=>{
  const b=document.getElementById("rbody"),badge=document.getElementById("rbadge"),title=document.getElementById("rtitle"),sub=document.getElementById("rsub");
  if(j.error){b.innerHTML='<p class="err">'+e(j.error)+'</p>';return;}
  lastData=j;const lim=j.limits||{},on=!!lim.enabled;
- title.textContent="🛡️ "+(lim.label||"Agent Remote");document.title=(lim.label||"Agent Remote")+" · Swap Ripper";
+ title.textContent=(lim.label||"Agent Remote");document.title=(lim.label||"Agent Remote")+" · Swap Ripper";
  sub.textContent=(j.policy_id||"")+" · Updated "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
  badge.textContent=on?"SPENDING ON":"PAUSED";badge.className="pill "+(on?"on":"off");
  document.getElementById("rcsv").disabled=!(j.log&&j.log.length);
  const cap=Number(lim.max_per_day_usd)||1,spent=Number(j.spent_today_usd)||0,pct=Math.min(100,Math.round(spent/cap*100));
  const bcls=pct>=95?"max":pct>=75?"hi":"";
- let h='<button type="button" id="rtog" class="'+(on?"kill":"go")+'" style="margin:4px 0 14px">'+(on?"Pause spending (Kill Switch)":"Resume spending")+'</button>'+(on?'<p class="muted" style="margin:-8px 0 14px">Stops new payments through Swap Ripper right away. Payment instructions already issued can still be sent until they expire (about an hour).</p>':'');
- h+='<div class="big">$'+e(usd(j.spent_today_usd))+' <span class="muted" style="font-size:15px;font-weight:400">spent today · $'+e(usd(j.left_today_usd))+' left of $'+e(usd(lim.max_per_day_usd))+'</span></div>';
+ let h='<button type="button" id="rtog" class="'+(on?"kill":"go")+'" style="margin:4px 0 14px">'+(on?"Pause spending (Kill Switch)":"Resume spending")+'</button>'+(on?'<p class="muted" style="margin:-6px 0 16px">Stops new payments through Swap Ripper right away. Payment instructions already issued can still be sent until they expire (about an hour).</p>':'');
+ h+='<div class="big">$'+e(usd(j.spent_today_usd))+' <span class="muted" style="font-size:15px;font-weight:500">spent today · $'+e(usd(j.left_today_usd))+' left of $'+e(usd(lim.max_per_day_usd))+'</span></div>';
  h+='<div class="bar"><div class="'+bcls+'" style="width:'+pct+'%"></div></div><div>';
  h+='<span class="tag">Max $'+e(lim.max_per_payment_usd)+'/payment</span>';
  if(lim.you_approve_above_usd!=null)h+='<span class="tag">Approve over $'+e(lim.you_approve_above_usd)+'</span>';
@@ -8352,12 +8410,12 @@ const renderRemote=(j)=>{
  if(Array.isArray(lim.allowed_tokens))h+='<span class="tag">Tokens: '+e(lim.allowed_tokens.join(", "))+'</span>';
  h+='</div>';
  if(j.pending_approvals&&j.pending_approvals.length){
-  h+='<h2 style="margin-top:18px">Waiting for your approval ('+j.pending_approvals.length+')</h2>';
-  h+=j.pending_approvals.map(x=>'<div class="apr"><div class="row" style="justify-content:space-between"><b>$'+e(x.usd)+(x.test?' (test)':'')+'</b><span class="muted">'+e(String(x.at||"").slice(0,16).replace("T"," "))+' UTC</span></div><div style="margin-top:4px">'+e(x.receives||x.send)+'</div>'+(x.recipient?'<div class="muted" style="word-break:break-all;margin-top:2px">To: '+e(x.recipient)+'</div>':'')+(/^https:\\/\\/[^\\s"<>]+\\/w\\//.test(x.wallet_link||"")?'<a class="btn" href="'+e(x.wallet_link)+'" target="_blank" rel="noopener">Review &amp; approve in wallet →</a>':'')+'</div>').join("");
+  h+='<h2 style="margin-top:20px">Waiting for your approval ('+j.pending_approvals.length+')</h2>';
+  h+=j.pending_approvals.map(x=>'<div class="apr"><div class="row" style="justify-content:space-between"><b style="font-size:17px">$'+e(x.usd)+(x.test?' (test)':'')+'</b><span class="muted">'+e(String(x.at||"").slice(0,16).replace("T"," "))+' UTC</span></div><div style="margin-top:4px;font-weight:500">'+e(x.receives||x.send)+'</div>'+(x.recipient?'<div class="muted" style="word-break:break-all;margin-top:3px">To: '+e(x.recipient)+'</div>':'')+(/^https:\\/\\/[^\\s"<>]+\\/w\\//.test(x.wallet_link||"")?'<a class="btn" href="'+e(x.wallet_link)+'" target="_blank" rel="noopener">Review &amp; approve in wallet →</a>':'')+'</div>').join("");
   h+='<p class="muted">Only approve payments you expect. Paid or refused ones stay listed until they expire.</p>';
  }
- h+='<h2 style="margin-top:18px">Recent spending</h2>';
- if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td>'+e(String(x.at||"").slice(0,16).replace("T"," "))+'</td><td><b>$'+e(x.usd)+'</b></td><td>'+e(x.receive)+'</td></tr>').join("")+'</table>';
+ h+='<h2 style="margin-top:20px">Recent spending</h2>';
+ if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td class="muted">'+e(String(x.at||"").slice(0,16).replace("T"," "))+'</td><td><b>$'+e(x.usd)+'</b></td><td>'+e(x.receive)+'</td></tr>').join("")+'</table>';
  else h+='<p class="muted">No payments yet.</p>';
  b.innerHTML=h;
  document.getElementById("rtog").onclick=async(ev)=>{ev.target.disabled=true;try{const r=await post("/api/policy_enabled",{policy_id:rCred.pid,admin_key:rCred.ak,enabled:!on});if(r.error){b.innerHTML='<p class="err">'+e(r.error)+'</p>';return;}await loadRemote();}catch{ev.target.disabled=false;}};
@@ -8378,7 +8436,7 @@ document.getElementById("off").onclick=async()=>show(await post("/api/policy_ena
 document.getElementById("on").onclick=async()=>show(await post("/api/policy_enabled",{policy_id:v("sid"),admin_key:v("sak"),enabled:true}));
 const syncHash=()=>{const c=parseHash(location.hash);if(c)enterRemote(c);else exitRemote();};
 window.addEventListener("hashchange",syncHash);syncHash();
-</script><p class="muted" style="margin-top:28px;font-size:13px;opacity:.65">Non-custodial software, provided as-is. Check every address before you send; crypto sent to a wrong address can\'t be recovered. <a href="/terms">Terms of Service</a></p></body></html>`;
+</script></body></html>`;
 }
 
 function payPage(origin, q) {
@@ -8388,52 +8446,46 @@ function payPage(origin, q) {
     .replace(/</g, "\\u003c");
   const builder = !q.get("to");
   const title = builder ? "Create a crypto payment link" : `Pay ${esc(q.get("amount") || "")} ${esc(q.get("token") || "")}`.replace(/\s+/g, " ");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · Swap Ripper</title>
-<meta name="description" content="Pay with any crypto on any chain. The recipient gets exactly what they asked for. Non-custodial.">
-<style>:root{color-scheme:light dark;--b:rgba(127,127,127,.35)}*{box-sizing:border-box}
-body{font:16px/1.5 system-ui,sans-serif;max-width:520px;margin:32px auto;padding:0 16px}
-.card{border:1px solid var(--b);border-radius:14px;padding:20px;margin:14px 0}
-h1{font-size:22px;margin:0 0 4px}.sub{opacity:.7;margin:0 0 10px;font-size:14px}
-label{display:block;font-size:13px;opacity:.8;margin:12px 0 4px}
-input,select,button{font:inherit;width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--b);background:transparent;color:inherit}
-button{background:#5b5bf0;color:#fff;border:none;margin-top:16px;cursor:pointer;font-weight:600}button:disabled{opacity:.5}
-.big{font-size:28px;font-weight:700}.mono{font-family:ui-monospace,monospace;word-break:break-all;font-size:14px;background:rgba(127,127,127,.12);padding:10px;border-radius:8px}
-.row{display:flex;gap:8px;align-items:center}.row .mono{flex:1}.copy{width:auto;margin:0;padding:8px 12px;font-size:13px}
-.ok{color:#1a9b4b;font-weight:600}.err{color:#d33}.muted{opacity:.65;font-size:13px}.hide{display:none}
-.steps{font-size:14px;padding-left:18px}</style></head><body>
-${isTest ? '<p style="background:rgba(220,40,40,.15);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 6px"><b>Test payment link.</b> Don\'t send real funds: this runs in test mode and completes automatically in ~15 seconds.</p>' : ""}
-${builder ? "" : '<p style="background:rgba(255,170,0,.15);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 6px">This payment request was created by someone else. Swap Ripper doesn\'t check who they are or what they\'re selling. Only pay people you trust.</p>'}
+  return `${appHead(`${title} · Swap Ripper`, "Pay with any crypto on any chain. The recipient gets exactly what they asked for. Non-custodial.", {
+    width: 520,
+    extraCss: `.row .mono{flex:1}.netpill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--soft);background:var(--well);border:1px solid var(--line);border-radius:999px;padding:4px 11px}
+.kicker{margin:0 0 2px;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;font-weight:600;color:var(--soft)}`,
+  })}
+${appTop("pay", builder ? "" : "Non-custodial checkout")}
+${isTest ? '<div class="warn bad"><b>Test payment link.</b> Don\'t send real funds: this runs in test mode and completes automatically in ~15 seconds.</div>' : ""}
+${builder ? "" : '<div class="warn">This payment request was created by someone else. Swap Ripper doesn\'t check who they are or what they\'re selling. Only pay people you trust.</div>'}
 <div id="app"></div>
-<p class="muted">Powered by <a href="/">Swap Ripper</a> on NEAR Intents · Non-custodial software: funds go straight to the recipient. If a swap can't complete, the network refunds you automatically; crypto sent to a wrong address can't be recovered. <a href="/terms">Terms of Service</a>.</p>
+<footer class="foot">Powered by <a href="/">Swap Ripper</a> on NEAR Intents &amp; Relay · Non-custodial software, provided as-is: funds go straight to the recipient. If a swap can't complete, the network refunds you automatically; crypto sent to a wrong address can't be recovered. <a href="/terms">Terms of Service</a>.${builder ? "" : ` Get paid in any coin too: <a href="/pay">make your own payment link</a>, free.`}</footer>
+</div>
 <script>
 const C = ${cfgJson};
 const $ = (h) => { const d = document.createElement("div"); d.innerHTML = h; return d.firstElementChild; };
 const app = document.getElementById("app");
 const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const copyBtn = (v) => '<button class="copy" data-v="' + e(v) + '">Copy</button>';
+const copyBtn = (v) => '<button type="button" class="copy" data-v="' + e(v) + '">Copy</button>';
 document.addEventListener("click", (ev) => { const b = ev.target.closest(".copy"); if (b) { navigator.clipboard.writeText(b.dataset.v); b.textContent = "Copied ✓"; setTimeout(() => b.textContent = "Copy", 1500); } });
 const cn = (ch) => (C.names && C.names[ch]) || ch;
 const opts = C.payWith.map(([s, ch]) => '<option value="' + s + '|' + ch + '">' + s + ' on ' + cn(ch) + '</option>').join("") + '<option value="other">Other…</option>';
 
 if (!C.to) {
-  app.append($('<div class="card"><h1>⚡ Get paid in any crypto</h1><p class="sub">Make a link. Your customer pays with whatever coin they have, and you receive exactly the token you want.</p>' +
-    '<label>Receive token</label><input id="t" value="USDC"><label>Receive on chain</label><input id="ch" value="base">' +
+  app.append($('<div class="card accent"><h1>Get paid in any crypto</h1><p class="sub">Make a link. Your customer pays with whatever coin they have, and you receive exactly the token you want.</p>' +
+    '<div class="row stack2"><div><label>Receive token</label><input id="t" value="USDC"></div><div><label>Receive on chain</label><input id="ch" value="base"></div></div>' +
     '<label>Your address on that chain</label><input id="to" placeholder="0x... / your wallet address">' +
     '<label>Amount (optional, leave empty to let the payer choose)</label><input id="am" placeholder="50">' +
     '<label>Note shown to payer (optional)</label><input id="lb" placeholder="Invoice #12">' +
     '<button id="mk">Create payment link</button><div id="out"></div></div>'));
   document.getElementById("mk").onclick = async () => {
-    const out = document.getElementById("out"); out.innerHTML = "Creating…";
+    const out = document.getElementById("out"); out.innerHTML = '<p class="muted" style="margin-top:12px">Creating…</p>';
     const body = { token: t.value, chain: ch.value, recipient: to.value.trim(), amount: am.value.trim(), label: lb.value.trim() };
     const r = await fetch("/api/link?" + new URLSearchParams(body)); const j = await r.json();
-    out.innerHTML = j.error ? '<p class="err">' + e(j.error) + '</p>' :
-      '<label>Your link</label><div class="row"><div class="mono">' + e(j.payment_link) + '</div>' + copyBtn(j.payment_link) + '</div><p class="muted">Send it to anyone. You receive ' + e(j.receives) + '.</p>' +
-      (j.button_html ? '<label>Button for your website</label><p>' + j.button_html + '</p><div class="row"><div class="mono">' + e(j.button_html) + '</div>' + copyBtn(j.button_html) + '</div>' : '');
+    out.innerHTML = j.error ? '<p class="err" style="margin-top:12px">' + e(j.error) + '</p>' :
+      '<p class="ok" style="margin-top:16px">✓ Payment link ready.</p><label>Your link</label><div class="row"><div class="mono">' + e(j.payment_link) + '</div>' + copyBtn(j.payment_link) + '</div><p class="muted" style="margin-top:6px">Send it to anyone. You receive <b>' + e(j.receives) + '</b>.</p>' +
+      (j.button_html ? '<label>Button for your website</label><div style="margin:8px 0">' + j.button_html + '</div><div class="row"><div class="mono">' + e(j.button_html) + '</div>' + copyBtn(j.button_html) + '</div>' : '');
   };
 } else {
-  app.append($('<div class="card"><p class="sub">' + (C.label ? e(C.label) : "Payment request") + '</p>' +
-    '<div class="big">' + (C.amount ? e(C.amount) + ' ' : '') + e(C.token) + '</div><p class="sub">to ' + e(C.to.slice(0, 8)) + '…' + e(C.to.slice(-6)) + ' on ' + e(cn(C.chain)) + '</p>' +
+  app.append($('<div class="card accent"><p class="kicker">' + (C.label ? e(C.label) : "Payment request") + '</p>' +
+    '<div class="big">' + (C.amount ? e(C.amount) + ' ' : '') + e(C.token) + '</div>' +
+    '<p class="muted" style="margin:6px 0 14px"><span class="netpill">on ' + e(cn(C.chain)) + '</span> · to <code>' + e(C.to.slice(0, 8)) + '…' + e(C.to.slice(-6)) + '</code></p>' +
     (C.amount ? '' : '<label>Amount of ' + e(C.token) + ' to send</label><input id="am" placeholder="25">') +
     '<label>Pay with</label><select id="pw">' + opts + '</select>' +
     '<input id="pwo" class="hide" placeholder="SYMBOL@chain, e.g. PEPE@eth" style="margin-top:8px">' +
@@ -8444,31 +8496,33 @@ if (!C.to) {
     const out = document.getElementById("out"), btn = document.getElementById("go");
     let [ps, pc] = pw.value === "other" ? pwo.value.split("@") : pw.value.split("|");
     const amount = C.amount || (document.getElementById("am") || {}).value;
-    if (!amount) { out.innerHTML = '<p class="err">Enter an amount.</p>'; return; }
-    btn.disabled = true; out.innerHTML = "<p>Finding the best price…</p>";
+    if (!amount) { out.innerHTML = '<p class="err" style="margin-top:12px">Enter an amount.</p>'; return; }
+    btn.disabled = true; out.innerHTML = '<p class="muted" style="margin-top:12px">Finding the best price across networks…</p>';
     const body = { token: C.token, chain: C.chain, amount_out: amount, pay_with_token: ps, pay_with_chain: pc, recipient: C.to, refund_address: rf.value.trim() };
     if (C.ref) body.referrer = C.ref;
     if (C.inv) body.invoice = C.inv;
     if (C.test) body.test = true;
     const r = await fetch("/api/pay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json(); btn.disabled = false;
-    if (j.error) { out.innerHTML = '<p class="err">' + e(j.error) + '</p>'; return; }
+    if (j.error) { out.innerHTML = '<p class="err" style="margin-top:12px">' + e(j.error) + '</p>'; return; }
     btn.classList.add("hide");
-    out.innerHTML = (j.test ? '<p style="background:rgba(220,40,40,.15);border-radius:8px;padding:8px 10px;font-size:13px"><b>TEST MODE:</b> do not send real funds. This test payment completes automatically in ~15s.</p>' : '') +
-      (j.wallet_link ? '<a href="' + e(j.wallet_link) + '" style="display:block;text-align:center;background:#5b5bf0;color:#fff;padding:11px 14px;border-radius:10px;text-decoration:none;font-weight:600;margin:10px 0">Open QR code &amp; wallet app →</a>' : '') +
-      '<label>Send exactly</label><div class="row"><div class="mono big" style="font-size:20px">' + e(j.send_exactly) + ' ' + e(j.send_token.symbol) + '</div>' + copyBtn(j.send_exactly) + '</div>' +
-      '<p class="muted">on the <b>' + e(cn(j.deposit_chain)) + '</b> network</p>' +
-      '<label>To this one-time address</label><div class="row"><div class="mono">' + e(j.deposit_address) + '</div>' + copyBtn(j.deposit_address) + '</div>' +
-      (j.deposit_memo ? '<label>Memo (required)</label><div class="row"><div class="mono">' + e(j.deposit_memo) + '</div>' + copyBtn(j.deposit_memo) + '</div>' : '') +
-      '<p class="muted">' + (j.deadline && Number.isFinite(Date.parse(j.deadline)) ? 'Send before ' + e(new Date(j.deadline).toLocaleString()) : 'Send it right away') + '. Recipient gets exactly ' + e(amount) + ' ' + e(C.token) + '.</p>' +
-      '<p id="st" class="sub">⏳ Waiting for your payment…</p>';
+    out.innerHTML = (j.test ? '<div class="warn bad" style="margin-top:14px"><b>TEST MODE:</b> do not send real funds. This test payment completes automatically in ~15s.</div>' : '') +
+      (j.wallet_link ? '<a class="btn" href="' + e(j.wallet_link) + '" style="margin-top:14px">Open QR code &amp; wallet app →</a>' : '') +
+      '<div class="box">' +
+      '<div class="lrow"><span>Send exactly</span><span style="display:inline-flex;align-items:center;gap:8px"><b style="font-size:16px">' + e(j.send_exactly) + ' ' + e(j.send_token.symbol) + '</b>' + copyBtn(j.send_exactly) + '</span></div>' +
+      '<div class="lrow"><span>Network</span><span style="font-weight:600">' + e(cn(j.deposit_chain)) + '</span></div>' +
+      '<div class="lrow" style="flex-direction:column;align-items:stretch;gap:5px"><div class="row" style="justify-content:space-between"><span>One-time address</span>' + copyBtn(j.deposit_address) + '</div><code style="text-align:left">' + e(j.deposit_address) + '</code></div>' +
+      (j.deposit_memo ? '<div class="lrow"><span>Memo (required)</span><span style="display:inline-flex;align-items:center;gap:8px"><code>' + e(j.deposit_memo) + '</code>' + copyBtn(j.deposit_memo) + '</span></div>' : '') +
+      '</div>' +
+      '<p class="muted">' + (j.deadline && Number.isFinite(Date.parse(j.deadline)) ? 'Send before ' + e(new Date(j.deadline).toLocaleString()) : 'Send it right away') + '. Recipient gets exactly <b>' + e(amount) + ' ' + e(C.token) + '</b>.</p>' +
+      '<div id="st" class="statusline"><span class="dot"></span><span>Waiting for your payment…</span></div>';
     const st = document.getElementById("st");
     const poll = async () => {
       try {
         const s = await (await fetch("/api/status?" + new URLSearchParams({ deposit_address: j.deposit_address, deposit_memo: j.deposit_memo || "", route: j.route || "", wait_seconds: 20 }))).json();
         if (s.status === "SUCCESS") { st.innerHTML = '<span class="ok">✅ Paid! The recipient received ' + e(amount) + ' ' + e(C.token) + '.</span>'; return; }
         if (s.status === "REFUNDED" || s.status === "FAILED") { st.innerHTML = '<span class="err">' + e(s.meaning) + '</span>'; return; }
-        if (s.status === "PROCESSING" || s.status === "KNOWN_DEPOSIT_TX") st.textContent = "🔄 Payment received, delivering…";
+        if (s.status === "PROCESSING" || s.status === "KNOWN_DEPOSIT_TX") st.innerHTML = '<span class="dot"></span><span>Payment received, delivering…</span>';
         if (s.status === "INCOMPLETE_DEPOSIT") st.textContent = "⚠️ " + s.meaning;
       } catch {}
       setTimeout(poll, 3000);
@@ -8476,7 +8530,7 @@ if (!C.to) {
     poll();
   };
 }
-</script><p class="muted" style="margin-top:28px;font-size:13px;opacity:.65">Non-custodial software, provided as-is. Check every address before you send; crypto sent to a wrong address can\'t be recovered. <a href="/terms">Terms of Service</a></p>${builder ? "" : `<p class="muted" style="font-size:13px;opacity:.75">Get paid in any coin too: <a href="/pay">make your own payment link</a>, free.</p>`}</body></html>`;
+</script></body></html>`;
 }
 
 // ------------------------------------------------------------------ entry
