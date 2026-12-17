@@ -5145,9 +5145,9 @@ const TOOLS = [
   {
     name: "access_status",
     title: "Credits left on an access key",
-    description: "Check how many paid calls an access_key has left, and whether any purchased packs are still waiting for payment (it activates them automatically once paid).",
+    description: "Check how many paid calls an access_key has left, and idempotently activate any newly paid packs in storage.",
     inputSchema: { type: "object", required: ["access_key"], properties: { access_key: { type: "string" } } },
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     run: accessStatus,
   },
   {
@@ -5341,29 +5341,42 @@ const TOOL_MAP = Object.assign(Object.create(null), Object.fromEntries(TOOLS.map
 // The default connection shows 10 core tools with short "use when" descriptions and only the
 // inputs most agents need. Every tool (and every input) still works when called; /mcp/full lists all.
 const CORE = {
-  pay: { d: "Use when you must pay anything: an HTTP 402 / x402 invoice, a paywalled API URL, a payment link, a solana:/ethereum:/bitcoin: URI, or plain text like 'send 5 USDC to 0x... on base'. Pays the exact amount from any token you hold on 25+ chains. To swap or bridge, pay your own address on the other chain. Returns where to send funds plus a wallet_link your human can tap to approve. Next: get_swap_status.",
+  pay: {
+    d: "Use to pay bills (402, links, URIs, text) from any coin on 25+ chains (0.2% fee, $1k max, 30/min). Not for /g/ keys (buy_access) or quotes (get_quote). Returns deposit_address, wallet_link. Next: get_swap_status.",
     keep: ["request", "amount", "pay_with_token", "pay_with_chain", "refund_address", "request_id", "test", "wallet"],
     over: { wallet: "x402 invoices only: your address on the invoice's network.", request_id: "Your own unique ID (e.g. a UUID). Retrying with the same ID never pays twice.", test: "true = free dry run, no real money." } },
-  get_quote: { d: "Use when you need a price before paying or swapping: any token to any token across 25+ chains (BTC, ETH, SOL, Base, Arbitrum, Tron, NEAR, TON, Sui, XRP...). No addresses, nothing committed.",
+  get_quote: {
+    d: "Use for an indicative 25+ chain quote with no addresses or commit (0.2% fee; slippage applies). Not for paying (pay). Returns estimated_amount_out, minimum_amount_out, best_price_check.",
     keep: ["from_token", "from_chain", "to_token", "to_chain", "amount"],
     over: { from_token: "Token you send, e.g. 'USDC', 'ETH', 'BTC'.", from_chain: "Its chain, e.g. 'solana', 'base'.", to_token: "Token to receive.", to_chain: "Chain to receive on.", amount: "Amount of from_token as a decimal, e.g. '25'." } },
-  get_swap_status: { d: "Use after funds are sent (or a wallet_link is shared) to track the payment. wait_seconds up to 25 waits on the server for a change. Done when final=true. Next: get_receipt.",
-    keep: ["deposit_address", "payment_ref", "deposit_memo", "wait_seconds", "route"], over: { route: "Copy the route value from the pay reply if it says 'fast'.", payment_ref: "Use instead of deposit_address if the pay reply gave a payment_ref." } },
-  get_receipt: { d: "Use when a payment is complete and you need proof: a signed receipt with amounts, chains, transaction hashes and the fee, to show your owner or the other party. Add quantum_safe=true for a post-quantum signature anyone can verify offline.",
-    keep: ["deposit_address", "payment_ref", "deposit_memo", "quantum_safe"], over: { payment_ref: "Use instead of deposit_address if the pay reply gave a payment_ref.", quantum_safe: "true = add a quantum-safe signature anyone can verify offline." } },
-  create_payment_link: { d: "Use when YOU want to get paid: creates a payment link that is also an invoice. The payer can use any coin on any chain; you receive exactly the token you choose. Next: share the link, then check_payment.",
+  get_swap_status: {
+    d: "Use to poll an outbound swap until final=true (wait_seconds 0-25). Not for invoices (check_payment). Returns status (PENDING_DEPOSIT..SUCCESS/FAILED), final, route, amount_out. Next: get_receipt.",
+    keep: ["deposit_address", "payment_ref", "deposit_memo", "wait_seconds", "route"],
+    over: { route: "Copy the route value from the pay reply if it says 'fast'.", payment_ref: "Use instead of deposit_address if the pay reply gave a payment_ref." } },
+  get_receipt: {
+    d: "Use once settled (final=true) for signed proof; errors if pending. Not for polling (get_swap_status). quantum_safe=true adds ML-DSA-44. Returns receipt, signature, pq_signature.",
+    keep: ["deposit_address", "payment_ref", "deposit_memo", "quantum_safe"],
+    over: { payment_ref: "Use instead of deposit_address if the pay reply gave a payment_ref.", quantum_safe: "true = add a quantum-safe signature anyone can verify offline." } },
+  create_payment_link: {
+    d: "Use to get paid: creates a link + 180d invoice ($1k max, 20/min; any input coin). Not for paying (pay). Returns invoice_id, payment_link, webhook. Next: check_payment.",
     keep: ["token", "chain", "amount", "recipient", "label", "test", "webhook_url"],
     over: { webhook_url: "Optional https URL that gets a signed POST when it's paid.", test: "true = test invoice, no real money." } },
-  check_payment: { d: "Use to see whether an invoice from create_payment_link is paid: unpaid, processing or paid, with every attempt. Deliver only after it says paid.",
+  check_payment: {
+    d: "Use as seller to check invoice_id ('inv_...', 180d TTL). Not for swaps (get_swap_status) or credits (access_status). Deliver only if paid=true. Returns status, paid, payments.",
     keep: ["invoice_id"] },
-  find_paywalls: { d: "Use when you need a paid API or data source: searches APIs that sell calls to agents for any coin, with price and the seller's track record. Buy with buy_access.",
+  find_paywalls: {
+    d: "Use to search paywalled APIs taking any coin (empty query = newest). Not for buying (buy_access) or quotes (get_quote). Returns count, paywalls (paywall_id, gateway_url, price). Next: buy_access.",
     keep: ["query"] },
-  buy_access: { d: "Use when a Swap Ripper /g/ URL answered 402, or you picked an API from find_paywalls: buys a pack of calls and returns an access_key (send it as header X-Access-Key) plus a way to pay in any coin.",
+  buy_access: {
+    d: "Use on a /g/ 402 or listed API to buy/top up calls via swap (20/min). Not for external bills (pay) or balances (access_status). Returns access_key (X-Access-Key), payment_link. Next: access_status.",
     keep: ["paywall_id", "gateway_url", "access_key", "pay_with_token", "pay_with_chain", "refund_address", "request_id"],
     over: { pay_with_token: "Token you will pay with, e.g. 'USDC'.", pay_with_chain: "Chain you pay from, e.g. 'solana'.", refund_address: "Your address on the paying chain, for refunds.", request_id: "Your own unique ID; retries never pay twice." } },
-  access_status: { d: "Use to see how many paid calls an access_key has left. It activates packs automatically once they're paid.",
-    keep: ["access_key"], over: { access_key: "The access_key from buy_access." } },
-  create_spending_policy: { d: "Use when a human owner wants limits on an agent: max per payment, max per day, and optional phone approval above an amount. Returns a locked connection URL to give the agent.",
+  access_status: {
+    d: "Use to check calls_left on an access_key ('ak_...') and idempotently activate paid packs. Not for invoices (check_payment) or swaps (get_swap_status). Returns calls_left, unpaid_packs, total_calls_bought.",
+    keep: ["access_key"],
+    over: { access_key: "The access_key from buy_access." } },
+  create_spending_policy: {
+    d: "Use as owner to cap an agent (per-pay/daily USD, allowlists, phone approval; 20/min; 0=approve all; zero custody). Not for paying (pay). Returns policy_id, mcp_url, admin_key for /limits.",
     keep: ["max_per_payment_usd", "max_per_day_usd", "approve_above_usd", "approval_webhook_url", "allowed_chains", "allowed_tokens", "allowed_recipients", "label"],
     over: { approve_above_usd: "Optional. Above this amount the owner must approve each payment in their wallet. 0 = approve every payment.",
       approval_webhook_url: "Optional https alert URL (ntfy.sh phone push, Discord, Slack, or webhook) sent when approval is needed." } },
