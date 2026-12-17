@@ -5840,8 +5840,8 @@ ${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEA
 
 <section id="proof"><div class="wrap approve">
 <div class="approve-copy">
-<h2 class="sec">Every payment comes with a quantum-safe receipt.</h2>
-<p class="sec-lede">When a payment completes, Swap Ripper issues a signed receipt backed by both <b>HMAC-SHA256</b> and <b>NIST FIPS 204 (ML-DSA-44)</b> post-quantum cryptography — verifiable offline forever with zero account or trust required.</p>
+<h2 class="sec">Every payment can include a quantum-safe receipt.</h2>
+<p class="sec-lede">Every completed payment gets a signed receipt (HMAC-SHA256, verified by Swap Ripper). Add <code>quantum_safe: true</code> for an optional <b>NIST FIPS 204 (ML-DSA-44)</b> post-quantum signature that anyone can verify offline using our published public key.</p>
 <div class="actions"><a class="btn go" href="/verify">Verify a receipt</a><a class="btn plain" href="/.well-known/receipt-keys.json">Public keys</a></div>
 </div>
 <div id="sample-holo"></div>
@@ -5921,7 +5921,7 @@ ${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEA
 <div class="term-bar">
   <div class="term-dots" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="term-right">
-    <span class="term-live"><span class="term-pulse"></span>MCP LIVE · ${TOOLS.length} TOOLS</span>
+    <span class="term-live"><span class="term-pulse"></span>MCP LIVE · 10 CORE · ${TOOLS.length} FULL</span>
     <button class="term-copy" id="codecopy" type="button">Copy snippet</button>
   </div>
 </div>
@@ -6047,7 +6047,7 @@ async function runTestPay(){
 document.getElementById("read").onclick=read;
 tryBtn.onclick=runTestPay;
 read();
-if(window.__renderHolo)window.__renderHolo(document.getElementById("sample-holo"),{sample:true,res:{valid:true,signature_valid:true,pq_signature_valid:true},receipt:{paid_amount:"0.087",paid_token:"SOL",received_amount:"5",received_token:"USDC on Base",route:"fast (Relay v3)",deposit_address:"nV6aPDpZSG5xpYeqJZJ126xYYV9xhaH4v4U4oYabDAp",issued_at:"2026-12-17T16:12:00Z"}});
+if(window.__renderHolo)window.__renderHolo(document.getElementById("sample-holo"),{sample:true,res:{valid:true,signature_valid:true,pq_signature_valid:true},receipt:{paid_amount:"0.087",paid_token:"SOL",received_amount:"5",received_token:"USDC on Base",route:"fast (Relay v3)",deposit_address:"sample_dep_0000000000000000",issued_at:"2026-12-17T16:12:00Z"}});
 </script>
 </body></html>`;
 }
@@ -8577,7 +8577,7 @@ const HOLO_CARD_JS = String.raw`window.__renderHolo=function(el,opts){
   '<div class="holo-in">'+
    '<div class="holo-head">'+
     '<span class="holo-brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><polygon points="12,2 21,7 21,17 12,22 3,17 3,7" stroke="#5EEAD4" stroke-width="1.8" fill="rgba(45,212,191,.12)"/><circle cx="12" cy="12" r="3.4" stroke="#A78BFA" stroke-width="1.7"/></svg>SWAP RIPPER · CRYPTOGRAPHIC PROOF</span>'+
-    '<span class="holo-seals-top">'+(sample?'<span class="holo-test">SAMPLE · HOVER TO TILT</span>':(rc.test?'<span class="holo-test">TEST MODE</span>':''))+'<span class="holo-stat">'+(ok?"✓ GENUINE":"✕ INVALID")+'</span></span>'+
+    '<span class="holo-seals-top">'+(sample?'<span class="holo-test">SAMPLE · HOVER TO TILT</span>':(rc.test?'<span class="holo-test">TEST MODE</span>':''))+'<span class="holo-stat">'+(sample?"✓ VALID · SAMPLE":(ok?"✓ GENUINE":"✕ INVALID"))+'</span></span>'+
    '</div>'+
    '<div class="holo-route"><div class="holo-leg"><small>Paid</small><b>'+he(paidStr)+'</b></div><div class="holo-arr" aria-hidden="true">→</div><div class="holo-leg r"><small>Delivered</small><b>'+he(recStr)+'</b></div></div>'+
    '<div class="holo-seals">'+seals.join("")+'</div>'+
@@ -9461,7 +9461,7 @@ async function lookup(id){
 document.getElementById("qlook").onclick=()=>lookup(document.getElementById("qdep").value);
 document.getElementById("qsample").onclick=()=>{
   vout.innerHTML='<div id="vholo"></div><p class="muted" style="margin-top:8px">Sample preview only — enter a real <code>deposit_address</code> or <code>payment_ref</code> above to verify a live cryptographic receipt.</p>';
-  if(window.__renderHolo)window.__renderHolo(document.getElementById("vholo"),{sample:true,res:{valid:true,signature_valid:true,pq_signature_valid:true},receipt:{paid_amount:"0.087",paid_token:"SOL",received_amount:"5",received_token:"USDC on Base",route:"fast (Relay v3)",deposit_address:"nV6aPDpZSG5xpYeqJZJ126xYYV9xhaH4v4U4oYabDAp",issued_at:"2026-12-17T16:12:00Z"}});
+  if(window.__renderHolo)window.__renderHolo(document.getElementById("vholo"),{sample:true,res:{valid:true,signature_valid:true,pq_signature_valid:true},receipt:{paid_amount:"0.087",paid_token:"SOL",received_amount:"5",received_token:"USDC on Base",route:"fast (Relay v3)",deposit_address:"sample_dep_0000000000000000",issued_at:"2026-12-17T16:12:00Z"}});
   vout.scrollIntoView({behavior:"smooth",block:"nearest"});
 };
 
