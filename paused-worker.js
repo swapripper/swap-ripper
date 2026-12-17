@@ -68,3 +68,8 @@ export class PolicyLedger {
   constructor(state) { this.state = state; }
   async fetch() { return new Response("Swap Ripper is paused", { status: 503 }); }
 }
+
+export class AccessLedger {
+  constructor(state) { this.state = state; }
+  async fetch() { return new Response("Swap Ripper is paused", { status: 503 }); }
+}

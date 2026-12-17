@@ -104,7 +104,7 @@ const json = (obj, status = 200, extra = {}) =>
   });
 const text = (body, type = "text/plain", status = 200) =>
   new Response(body, { status, headers: { "Content-Type": `${type}; charset=utf-8`, ...cors,
-    ...(type === "text/html" ? { "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" } : {}) } });
+    ...(type === "text/html" ? { "X-Frame-Options": "DENY", "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" } : {}) } });
 
 class UserError extends Error {}
 const asList = (v) => (Array.isArray(v) ? v : []);
@@ -125,6 +125,7 @@ function cfg(env) {
     feeBps: Number.parseInt(env.FEE_BPS || "30", 10),
     kv: env.STATS || null, // optional Workers KV binding for referral stats
     ledger: env.POLICY_LEDGER || null, // Durable Object: atomic daily spending totals per policy
+    accessLedger: env.ACCESS_LEDGER || null, // Durable Object: atomic paywall credit accounting per access key
     relayKey: String(env.RELAY_API_KEY || "").trim(),
     relayFeeTo: String(env.RELAY_FEE_TO || "").trim().toLowerCase(),
     receiptSecret: String(env.RECEIPT_SECRET || env.ONECLICK_JWT || "swap-ripper"),
@@ -187,6 +188,7 @@ function editDistance(a, b) {
   return d[a.length][b.length];
 }
 function suggestSymbols(all, sym, ch) {
+  if (!sym || sym.length > 32) return [];
   const pool = [...new Set(all.filter((t) => !ch || t.blockchain === ch).map((t) => String(t.symbol)))];
   const scored = pool.map((x) => {
     const u = x.toUpperCase();
@@ -207,8 +209,9 @@ function shapeToken(t) {
 
 async function resolveToken(c, symbolOrId, chain) {
   if (!symbolOrId) throw new UserError("token is required");
-  const all = await getTokens(c);
   const raw = String(symbolOrId).trim();
+  if (raw.length > 120) throw new UserError("token name is too long");
+  const all = await getTokens(c);
   const byId = all.find((t) => t.assetId === raw);
   if (byId) return byId;
   // allow "USDC@sol" or "USDC on solana"
@@ -1318,6 +1321,9 @@ function checkAddress(addr, chain, label) {
   if (!addr || !String(addr).trim()) throw new UserError(`${label} is required`);
   if (isSanctioned(addr)) throw new UserError(SANCTIONED_MSG);
   let v = String(addr).trim();
+  if (v.length > 128 || /[\s<>"'\u0000-\u001f\u007f]/.test(v) || (chain === "near" && v.length > 64)) {
+    throw new UserError(`${label} '${addr.slice(0, 40)}' doesn't look like a valid ${chain} address.`);
+  }
   if (chain === "btc" && /^BC1[02-9AC-HJ-NP-Z]+$/.test(v)) v = v.toLowerCase(); // all-caps bech32 (common in QR codes) is valid
   const re = ADDR[chain];
   if (re && !re.test(v)) {
@@ -1326,13 +1332,20 @@ function checkAddress(addr, chain, label) {
   }
   return v;
 }
+function checkDepositAddress(dep) {
+  const s = String(dep || "").trim();
+  if (s.length < 2 || s.length > 128 || /[\s<>"'`\\\u0000-\u001f\u007f]/.test(s)) {
+    throw new UserError("the swap network returned an invalid deposit address; try again in a moment");
+  }
+  return s;
+}
 
 async function oneclick(c, path, body) {
   const r = await fetchRetry(`${API}${path}`, { method: "POST", headers: headers(c), body: JSON.stringify(body) });
   const t = await r.text();
   let j; try { j = JSON.parse(t); } catch { j = { message: t }; }
   if (!r.ok) {
-    const m = String(j.message || j.error || r.status);
+    const m = cleanSellerText(String(j.message || j.error || r.status), 300);
     const hint = /failed to get quote|no quotes/i.test(m)
       ? " Tips: make sure recipient and refund_address are real wallet addresses (not contracts/programs) on the right chains, try a slightly larger amount, or retry in a moment."
       : "";
@@ -1399,6 +1412,7 @@ function depositTx(src, depositAddress, unitsIn) {
   const chainId = EVM[src.blockchain];
   if (!chainId || !/^0x[0-9a-fA-F]{40}$/.test(depositAddress || "") || !unitsIn) return null;
   const amt = BigInt(unitsIn);
+  if (amt <= 0n || amt >= (1n << 256n)) return null;
   const native = String(src.symbol).toUpperCase() === NATIVE[src.blockchain];
   if (native) return { chain_id: chainId, to: depositAddress, value: "0x" + amt.toString(16), data: "0x", kind: "native_transfer" };
   const token = src.contractAddress;
@@ -1500,7 +1514,7 @@ async function relayCall(c, path, init = {}) {
     headers: { "Content-Type": "application/json", "x-api-key": c.relayKey, ...(init.headers || {}) } });
   const t = await r.text();
   let j; try { j = JSON.parse(t); } catch { j = { message: t }; }
-  if (!r.ok) throw new UserError(`fast network: ${j.message || r.status}`);
+  if (!r.ok) throw new UserError(`fast network: ${cleanSellerText(String(j.message || r.status), 300)}`);
   return j;
 }
 async function fastSwap(c, a, src, dst, units, recipient, refund, exactOutput, bps) {
@@ -1518,8 +1532,9 @@ async function fastSwap(c, a, src, dst, units, recipient, refund, exactOutput, b
   const d = j.details || {};
   const cin = d.currencyIn || {}, cout = d.currencyOut || {};
   if (!dep || !cin.amountFormatted) throw new UserError("the fast network did not return a deposit address; try again or leave out speed='fast'");
+  const safeDep = checkDepositAddress(dep, src.blockchain);
   checkQuoteAmounts(cin.amountFormatted, cin.amount, exactOutput ? undefined : cout.amountFormatted);
-  return { depositAddress: dep, requestId: step.requestId || j.requestId || null,
+  return { depositAddress: safeDep, requestId: step.requestId || j.requestId || null,
     amountIn: cin.amount, amountInFormatted: cin.amountFormatted, amountInUsd: cin.amountUsd,
     amountOutFormatted: cout.amountFormatted, amountOutUsd: cout.amountUsd ?? null,
     minAmountOut: cout.minimumAmount ?? null, timeEstimate: d.timeEstimate ?? null };
@@ -1728,6 +1743,23 @@ async function reservePolicySpend(c, pol, usd, isTest) {
   }
   pol.reserved = true;
 }
+async function reservePolicyDelta(c, pol, deltaUsd) {
+  if (!pol || !pol.reserved || !(deltaUsd > 0)) return;
+  const d = Math.max(roundUsd(deltaUsd), 1e-6);
+  const unavailable = "Spending limits can't be checked right now, so this payment was refused for safety. Try again shortly.";
+  if (pol.ledger) {
+    let r; try { r = await ledgerCall(c, pol.p.id, { op: "reserve", day: pol.day, amount: d, cap: pol.p.max_per_day_usd }); }
+    catch { throw new UserError(unavailable); }
+    if (!r.ok) throw new UserError(`Blocked by your owner's spending policy: the live quote would bring today's total to ~$${(r.spent + d).toFixed(2)}, over the $${pol.p.max_per_day_usd} daily limit ($${Math.max(pol.p.max_per_day_usd - r.spent, 0).toFixed(2)} left today).`);
+    pol.usd = roundUsd(pol.usd + d);
+  } else {
+    const next = roundUsd(pol.spent + pol.usd + d);
+    if (next > pol.p.max_per_day_usd) throw new UserError(`Blocked by your owner's spending policy: the live quote would bring today's total to ~$${next.toFixed(2)}, over the $${pol.p.max_per_day_usd} daily limit.`);
+    try { await c.kv.put(pol.key, String(next), { expirationTtl: 3 * 86400 }); }
+    catch { throw new UserError(unavailable); }
+    pol.usd = roundUsd(pol.usd + d);
+  }
+}
 async function releasePolicySpend(c, pol, usd) {
   if (!pol || !pol.reserved) return;
   const amt = pol.usd ?? (Number(usd) || 0);
@@ -1787,8 +1819,16 @@ async function routeSwapInner(c, a, src, dst, units, recipient, refund, usd, exa
   if (pol) await reservePolicySpend(c, pol, usd, isTest);
   try {
     const out = await routeSwapCore(c, { ...a, test: isTest }, src, dst, units, recipient, refund, usd, exactOutput, pol);
+    const effUsd = Math.max(Number(usd) || 0, Number(out && out._quoteUsd) || 0);
+    if (pol) {
+      if (effUsd > pol.p.max_per_payment_usd) {
+        throw new UserError(`Blocked by your owner's spending policy: the live quote is ~$${effUsd.toFixed(2)}, over the $${pol.p.max_per_payment_usd} per-payment limit.`);
+      }
+      const delta = roundUsd(effUsd - pol.usd);
+      if (delta > 0) await reservePolicyDelta(c, pol, delta);
+    }
     const th = out && out._approveAbove;
-    const needsOk = th != null && (Number(usd) || 0) > th;
+    const needsOk = th != null && effUsd > th;
     let ref = null, wl = null;
     if (out && out.deposit_address && !out.wallet_link) {
       if (needsOk) out.approval_required = true;
@@ -1804,23 +1844,24 @@ async function routeSwapInner(c, a, src, dst, units, recipient, refund, usd, exa
         throw new UserError("This payment needs the owner's approval, but an approval link couldn't be created. Try again shortly.");
       }
     }
-    const spendAmt = pol ? pol.usd : (Number(usd) || 0);
+    const spendAmt = pol ? pol.usd : effUsd;
     await recordPolicySpend(c, pol, spendAmt, out, isTest);
     await rememberDeposit(c, out, { test: isTest, exactOutput, exactText: exactOutput ? `${fmtUnits(units, dst.decimals)} ${dst.symbol} on ${dst.blockchain}` : null, invoice: a.invoice || null, approvalLocked: needsOk });
     if (needsOk && ref) {
-      out.approval = { reason: `Your owner approves payments over $${th} themselves.`, auto_approve_limit_usd: th, payment_usd: +(Number(usd) || 0).toFixed(2) };
+      out.approval = { reason: `Your owner approves payments over $${th} themselves.`, auto_approve_limit_usd: th, payment_usd: +effUsd.toFixed(2) };
       const hasAlert = !!(out._policy && out._policy.approval_webhook);
-      const alerted = hasAlert ? await notifyApproval(c, out._policy, { ...out }, Number(usd) || 0) : false;
+      const alerted = hasAlert ? await notifyApproval(c, out._policy, { ...out }, effUsd) : false;
       if (hasAlert) out.approval.alert_sent = alerted;
       out.payment_ref = ref;
-      if (out._policy) await rememberPendingApproval(c, out._policy.id, { at: new Date().toISOString(), payment_ref: ref, usd: +(Number(usd) || 0).toFixed(2),
+      const aprExpires = out.deadline || (out.route === "fast" ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null);
+      if (out._policy) await rememberPendingApproval(c, out._policy.id, { at: new Date().toISOString(), payment_ref: ref, usd: +effUsd.toFixed(2),
         send: `${out.send_exactly} ${out.send_token && out.send_token.symbol} on ${out.deposit_chain}`, receives: out.recipient_receives_exactly || null,
-        recipient: out.recipient || null, wallet_link: wl, expires_at: out.deadline || null, alert_sent: hasAlert ? alerted : null, test: !!out.test });
+        recipient: out.recipient || null, wallet_link: wl, expires_at: aprExpires, alert_sent: hasAlert ? alerted : null, test: !!out.test });
       delete out.deposit_address; delete out.deposit_memo; out.deposit_tx = null;
       if (alerted) delete out.wallet_link; // the link went straight to the owner; the agent never sees it
       const wait = `Then call get_swap_status with payment_ref='${ref}' (wait_seconds=25) to see when it's paid.`;
       out.next_steps = [
-        `Owner approval needed: this payment (~$${(Number(usd) || 0).toFixed(2)}) is over the owner's $${th} auto-approve limit. You can't complete it yourself.`,
+        `Owner approval needed: this payment (~$${effUsd.toFixed(2)}) is over the owner's $${th} auto-approve limit. You can't complete it yourself.`,
         alerted
           ? "The approval link was sent straight to the owner's alert URL. Tell the user the payment is waiting for their approval."
           : (hasAlert ? "The owner's alert couldn't be delivered. " : "") + "Give the user wallet_link. They review the amount and recipient and approve it in their own wallet.",
@@ -1843,6 +1884,7 @@ async function routeSwapCore(c, a, src, dst, units, recipient, refund, usd, exac
   const nearP = () => oneclick(c, "/v0/quote",
     quoteBody(c, src, dst, units, recipient, refund, false, slip, false, { referrer: a.referrer, exactOutput, bps }))
     .then((q) => { const qq = q.quote || {}; if (!qq.depositAddress) throw new UserError("the swap network did not return a deposit address; try again");
+      qq.depositAddress = checkDepositAddress(qq.depositAddress, src.blockchain);
       qq.amountInFormatted ??= exactOutput ? null : fmtUnits(units, src.decimals); qq.amountIn ??= exactOutput ? null : units;
       if (exactOutput && !qq.amountInFormatted) throw new UserError("the swap network did not return payment instructions; try again");
       checkQuoteAmounts(qq.amountInFormatted, qq.amountIn, exactOutput ? undefined : qq.amountOutFormatted); return qq; });
@@ -1876,6 +1918,7 @@ async function routeSwapCore(c, a, src, dst, units, recipient, refund, usd, exac
       Object.defineProperty(out, "_approveAbove", { value: pol.p.approve_above_usd, enumerable: false });
       Object.defineProperty(out, "_policy", { value: pol.p, enumerable: false });
     }
+    Object.defineProperty(out, "_quoteUsd", { value: kind === "test" ? (Number(usd) || 0) : Math.max(inUsd, outUsd, Number(usd) || 0), enumerable: false });
     if (a.invoice) out.invoice_id = a.invoice;
     out.receipt_hint = "After it completes, get_receipt with this deposit_address returns a signed, verifiable receipt.";
     return out;
@@ -1976,8 +2019,8 @@ function parsePaymentRequired(input) {
     asset: String(e.asset || e.token || ""),
     amount: String(e.maxAmountRequired ?? e.amount ?? e.price ?? ""),
     pay_to: e.payTo || e.pay_to || null,
-    description: e.description || (v.resource && v.resource.description) || null,
-    resource: (typeof e.resource === "string" ? e.resource : null) || (v.resource && v.resource.url) || null,
+    description: cleanSellerText(e.description || (v.resource && v.resource.description) || "", 200) || null,
+    resource: cleanSellerText((typeof e.resource === "string" ? e.resource : null) || (v.resource && v.resource.url) || "", 300) || null,
   }));
   if (!accepts.length) throw new UserError("No payment options found. Pass the full 402 body (it has an 'accepts' list).");
   return { version: v.x402Version ?? null, accepts };
@@ -2099,6 +2142,7 @@ async function parsePaymentRequest(c, req) {
   }
   r = String(r || "").trim();
   if (!r) throw new UserError("request is required: a payment link, URI, 402 invoice, or text like 'send 20 USDC to 0x... on base'");
+  if (r.length > 16384) throw new UserError("payment request is too long");
   // JSON / base64 x402
   if (r.startsWith("{")) { try { return parsePaymentRequest(c, JSON.parse(r)); } catch (e) { if (e instanceof UserError) throw e; } }
   if (/^[A-Za-z0-9+/=_-]{40,}$/.test(r) && !/^0x/.test(r)) {
@@ -2152,6 +2196,7 @@ async function parsePaymentRequest(c, req) {
     return { kind: "bip21", to: m[1], token: "BTC", chain: "btc", amount: q.get("amount"), label: q.get("label") || q.get("message") };
   }
   // Plain English: "send 20 USDC to 0xabc on base", "pay 0.01 BTC to bc1...", "20 USDC on base to 0x..."
+  if (r.length > 1000) throw new UserError("Couldn't understand that payment request (too long).");
   m = r.match(/^(?:please\s+)?(?:send|pay|transfer|give)?\s*([\d.,]+)\s*\$?([A-Za-z0-9.]+)(?:\s+(?:on|@)\s+([A-Za-z][A-Za-z0-9 -]*?))?\s+to\s+(\S+)(?:\s+(?:on|@)\s+([A-Za-z][A-Za-z0-9 -]*?))?\s*[.!]?$/i);
   if (m) {
     const [, amt, sym, ch1, to, ch2] = m;
@@ -2299,7 +2344,11 @@ async function rememberPendingApproval(c, polId, item) {
   if (!c.kv) return;
   try {
     const k = `papr:${polId}`, list = JSON.parse((await c.kv.get(k)) || "[]");
-    await c.kv.put(k, JSON.stringify([item, ...list].slice(0, 20)), { expirationTtl: 30 * 86400 });
+    const all = [item, ...list];
+    const real = all.filter((x) => !x.test).slice(0, 20);
+    const tst = all.filter((x) => x.test).slice(0, 5);
+    const merged = [...real, ...tst].sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
+    await c.kv.put(k, JSON.stringify(merged), { expirationTtl: 30 * 86400 });
   } catch { /* the owner still has the alert (if any); never break the payment over this list */ }
 }
 async function pendingApprovals(c, polId) {
@@ -2320,6 +2369,7 @@ async function withPaymentRef(c, a) {
 // Formats natively for ntfy.sh (free mobile push), Discord, Slack, or signed generic HTTPS webhooks.
 async function notifyApproval(c, p, out, usd) {
   if (!p || !p.approval_webhook || !out || !out.wallet_link) return false;
+  if (!allowBurst({ ip: p.id }, "apralert", 10)) return false;
   let u; try { u = new URL(p.approval_webhook); } catch { return false; }
   const h = u.hostname.toLowerCase();
   const who = p.label || "Your AI agent";
@@ -2355,6 +2405,7 @@ async function notifyApproval(c, p, out, usd) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000);
   try {
     const r = await fetch(p.approval_webhook, { method: "POST", signal: ctl.signal, redirect: "manual", headers: hdrs, body });
+    try { await r.body?.cancel(); } catch {}
     if (r.status >= 200 && r.status < 300) { track(c, "approval_alerts_sent"); return true; }
     return false;
   } catch { return false; } finally { clearTimeout(t); }
@@ -2431,8 +2482,12 @@ async function recordPolicySpend(c, pol, usd, out, isTest = false) {
     const log = JSON.parse((await c.kv.get(lk)) || "[]");
     log.unshift({ at: new Date().toISOString(), usd: +usd.toFixed(usd >= 0.01 ? 2 : 6), send: `${out.send_exactly} ${out.send_token && out.send_token.symbol}@${out.deposit_chain}`,
       receive: out.recipient_receives_exactly || `${out.estimated_amount_out} ${out.receive_token && out.receive_token.symbol}@${out.receive_token && out.receive_token.chain}`,
-      recipient: out.recipient, deposit_address: out.deposit_address, route: out.route });
-    await c.kv.put(lk, JSON.stringify(log.slice(0, 50)), { expirationTtl: 400 * 86400 });
+      recipient: out.recipient, deposit_address: out.deposit_address, route: out.route, ...(isTest ? { test: true } : {}) });
+    // Keep real and test entries partitioned so test-mode payments can never push real payments out of the owner's audit log.
+    const real = log.filter((x) => !x.test && x.route !== "test").slice(0, 50);
+    const tst = log.filter((x) => x.test || x.route === "test").slice(0, 10);
+    const merged = [...real, ...tst].sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
+    await c.kv.put(lk, JSON.stringify(merged), { expirationTtl: 400 * 86400 });
     out.policy = { policy_id: pol.p.id, spent_today_usd: spent, left_today_usd: Math.max(roundUsd(pol.p.max_per_day_usd - spent), 0),
       note: "Counted when payment instructions are issued." };
   } catch { /* never break payments over bookkeeping */ }
@@ -2442,7 +2497,8 @@ async function policyStatus(c, a) {
   let spent; try { spent = await spentToday(c, p.id, false); } catch { throw new UserError("spending totals are unavailable right now; try again shortly"); }
   const out = { policy_id: p.id, limits: publicPolicy(p), spent_today_usd: roundUsd(spent), left_today_usd: Math.max(roundUsd(p.max_per_day_usd - spent), 0) };
   if (a.admin_key) {
-    if ((await sha256hex(String(a.admin_key))) !== p.admin_hash) throw new UserError("admin_key is wrong");
+    if (!allowBurst(c, "admin", 30)) throw new UserError("Too many admin requests in the last minute. Wait a minute and try again.");
+    if (!safeEq(await sha256hex(String(a.admin_key)), p.admin_hash)) throw new UserError("admin_key is wrong");
     out.log = JSON.parse((await c.kv.get(`plog:${p.id}`)) || "[]");
     out.approval_webhook_url = p.approval_webhook || null;
     // Only with admin_key: these links let the owner approve, so the agent must never see them.
@@ -2452,8 +2508,9 @@ async function policyStatus(c, a) {
   return out;
 }
 async function setPolicyEnabled(c, a) {
+  if (!allowBurst(c, "admin", 30)) throw new UserError("Too many admin requests in the last minute. Wait a minute and try again.");
   const p = await loadPolicy(c, a.policy_id);
-  if (!a.admin_key || (await sha256hex(String(a.admin_key))) !== p.admin_hash) throw new UserError("admin_key is wrong");
+  if (!a.admin_key || !safeEq(await sha256hex(String(a.admin_key)), p.admin_hash)) throw new UserError("admin_key is wrong");
   p.enabled = a.enabled === true || a.enabled === "true";
   await c.kv.put(`pol:${p.id}`, JSON.stringify(p), { expirationTtl: Math.max(Math.ceil((Date.parse(p.expires_at) - Date.now()) / 1000) + 30 * 86400, 86400) });
   return { policy_id: p.id, enabled: p.enabled, message: p.enabled ? "Spending is ON for this agent (within its limits)." : "Spending is OFF. Every payment through this policy is refused until you switch it back on." };
@@ -2478,8 +2535,12 @@ async function rememberDeposit(c, out, extra) {
     if (extra.invoice && INV_ID.test(extra.invoice)) {
       const raw = await c.kv.get(`inv:${extra.invoice}`);
       if (raw) { const v = JSON.parse(raw);
-        if (depositMatchesInvoice(rec, v)) {
-          v.deposits = [out.deposit_address, ...(v.deposits || [])].slice(0, 20);
+        if (depositMatchesInvoice(rec, v) && allowBurst(c, `invdep:${extra.invoice}`, 8)) {
+          const prev = (v.deposits || []).filter((d) => d !== out.deposit_address);
+          let list = [out.deposit_address, ...prev].slice(0, 20);
+          // Never evict a confirmed paid deposit from the invoice record.
+          if (v.paid_deposit && !list.includes(v.paid_deposit)) list = [v.paid_deposit, ...list.slice(0, 19)];
+          v.deposits = list;
           await c.kv.put(`inv:${extra.invoice}`, JSON.stringify(v), { expirationTtl: INV_TTL });
         } }
     }
@@ -3692,7 +3753,8 @@ async function checkPayment(c, a) {
   if (!raw) throw new UserError("invoice not found (it may have expired after 180 days)");
   const v = JSON.parse(raw);
   const payments = [];
-  for (const dep of (v.deposits || []).slice(0, 10)) {
+  const toCheck = [...new Set([...(v.paid_deposit ? [v.paid_deposit] : []), ...(v.deposits || [])])].slice(0, 20);
+  for (const dep of toCheck) {
     let rec = null; try { rec = JSON.parse((await c.kv.get(`dep:${dep}`)) || "null"); } catch { rec = null; }
     if (!depositMatchesInvoice(rec, v)) continue;
     try {
@@ -3702,6 +3764,12 @@ async function checkPayment(c, a) {
     } catch { payments.push({ ...(rec.approval_locked ? {} : { deposit_address: dep }), status: "UNKNOWN" }); }
   }
   const paid = payments.find((p) => p.status === "SUCCESS");
+  if (paid && paid.deposit_address && v.paid_deposit !== paid.deposit_address) {
+    v.paid_deposit = paid.deposit_address;
+    v.paid_at = v.paid_at || new Date().toISOString();
+    if (!(v.deposits || []).includes(paid.deposit_address)) v.deposits = [paid.deposit_address, ...(v.deposits || [])].slice(0, 20);
+    try { await c.kv.put(`inv:${id}`, JSON.stringify(v), { expirationTtl: INV_TTL }); } catch { /* best-effort pin */ }
+  }
   const processing = payments.find((p) => ["PROCESSING", "KNOWN_DEPOSIT_TX"].includes(p.status));
   const status = paid ? "paid" : processing ? "processing" : "unpaid";
   const result = {
@@ -3740,6 +3808,7 @@ async function getReceipt(c, a) {
   const out = { receipt, signature, verify: `POST ${c.origin}/api/verify with {"receipt": <receipt>, "signature": "<signature>"} to confirm it is genuine and unchanged.` };
   const k = await pqKeys(c);
   if (k && (a.quantum_safe === true || a.quantum_safe === "true" || a.quantum_safe === "1" || c.pqInline)) {
+    if (!allowBurst(c, "pq", 15)) throw new UserError("Too many quantum-safe signature requests in the last minute. Wait a minute and try again.");
     track(c, "pq_receipts");
     out.pq_signature = { alg: PQ_ALG, kid: k.kid, signature_base64: b64(NoblePQ.ml_dsa44.sign(new TextEncoder().encode(PQ_PREFIX + canon(receipt)), k.secretKey)),
       public_keys: `${c.origin}/.well-known/receipt-keys.json`,
@@ -3767,6 +3836,7 @@ async function verifyReceipt(c, a) {
     out.signature_valid = safeEq(good, String(a.signature).trim().toLowerCase());
   }
   if (pqIn) {
+    if (!allowBurst(c, "pq", 15)) throw new UserError("Too many quantum-safe signature checks in the last minute. Wait a minute and try again.");
     const k = await pqKeys(c);
     let ok = false;
     try { ok = !!k && NoblePQ.ml_dsa44.verify(unb64(pqIn), new TextEncoder().encode(PQ_PREFIX + canon(r)), k.publicKey); } catch { ok = false; }
@@ -3786,8 +3856,9 @@ function isSelfHost(h, c) {
 function checkWebhookUrl(u, c) {
   let x; try { x = new URL(String(u)); } catch { throw new UserError("webhook_url must be a full https:// URL"); }
   if (x.protocol !== "https:") throw new UserError("webhook_url must use https://");
+  if (x.port && x.port !== "443") throw new UserError("webhook_url must use the standard HTTPS port (443)");
   const h = x.hostname.toLowerCase();
-  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".localhost") || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(":") || h.startsWith("["))
+  if (!h.includes(".") || h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".localhost") || /^\d+\.\d+\.\d+\.\d+$/.test(h) || /^(0x[0-9a-f]+|\d+)$/i.test(h) || h.includes(":") || h.startsWith("["))
     throw new UserError("webhook_url must be a public hostname (no IP addresses or localhost)");
   if (isSelfHost(h, c)) throw new UserError("webhook_url can't point back at Swap Ripper");
   if (x.username || x.password) throw new UserError("don't put credentials in webhook_url");
@@ -3812,6 +3883,7 @@ async function notifyPaid(c, id, v, result) {
   try {
     const r = await fetch(v.webhook, { method: "POST", signal: ctl.signal, redirect: "manual",
       headers: { "Content-Type": "application/json", "User-Agent": "SwapRipper-Webhook/1", "X-SwapRipper-Event": "invoice.paid", "X-SwapRipper-Signature": `sha256=${sig}` }, body });
+    try { await r.body?.cancel(); } catch {}
     code = r.status; ok = r.status >= 200 && r.status < 300;
   } catch { ok = false; } finally { clearTimeout(t); }
   v.webhook_attempts = (v.webhook_attempts || 0) + 1;
@@ -3821,9 +3893,17 @@ async function notifyPaid(c, id, v, result) {
   if (ok) track(c, "webhooks_sent");
 }
 // Runs every few minutes (Cloudflare cron): checks invoices that have a webhook and aren't notified yet.
+// Paginates across runs with hook_cursor so >50 unpaid invoices can never starve newer sellers.
 async function runWebhookSweep(c) {
   if (!c.kv || !c.kv.list) return 0;
-  const { keys } = await c.kv.list({ prefix: "hook:", limit: 50 });
+  const cursor = (await c.kv.get("hook_cursor")) || undefined;
+  const listed = await c.kv.list({ prefix: "hook:", limit: 50, ...(cursor ? { cursor } : {}) });
+  const keys = listed.keys || [];
+  if (listed.list_complete !== false && !listed.cursor) {
+    if (cursor) { try { await c.kv.delete("hook_cursor"); } catch { /* ignore */ } }
+  } else if (listed.cursor) {
+    try { await c.kv.put("hook_cursor", listed.cursor, { expirationTtl: 86400 }); } catch { /* ignore */ }
+  }
   let n = 0;
   for (const k of keys) {
     const id = k.name.slice(5);
@@ -3840,8 +3920,9 @@ const PW_MAX_BODY = 1024 * 1024, PW_TIMEOUT_MS = 25000;
 function checkUpstreamUrl(u, c) {
   let x; try { x = new URL(String(u)); } catch { throw new UserError("upstream_url must be a full https:// URL, e.g. https://api.example.com/v1"); }
   if (x.protocol !== "https:") throw new UserError("upstream_url must use https://");
+  if (x.port && x.port !== "443") throw new UserError("upstream_url must use the standard HTTPS port (443)");
   const h = x.hostname.toLowerCase();
-  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".localhost") || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(":") || h.startsWith("["))
+  if (!h.includes(".") || h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".localhost") || /^\d+\.\d+\.\d+\.\d+$/.test(h) || /^(0x[0-9a-f]+|\d+)$/i.test(h) || h.includes(":") || h.startsWith("["))
     throw new UserError("upstream_url must be a public hostname (no IP addresses or localhost)");
   if (isSelfHost(h, c)) throw new UserError("upstream_url can't point back at Swap Ripper");
   if (x.username || x.password) throw new UserError("don't put credentials in upstream_url; use upstream_header instead");
@@ -3863,11 +3944,117 @@ function publicPaywall(c, pw) {
     price: `${pw.price} ${pw.token} on ${pw.chain}`, calls_per_pack: pw.calls, price_per_call: `${+(Number(pw.price) / pw.calls).toPrecision(4)} ${pw.token}`,
     pay_with: "any token on any supported chain", enabled: pw.enabled, test: !!pw.test, listed: !!pw.listed };
 }
+// Atomic per-access-key credit ledger (Durable Object): prevents concurrent credit double-spend
+// and double-activation of paid packs even under simultaneous requests.
+async function accessLedgerCall(c, key, body) {
+  const stub = c.accessLedger.get(c.accessLedger.idFromName(key));
+  const r = await stub.fetch("https://access/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`access ledger ${r.status}`);
+  return r.json();
+}
+async function loadAccessRec(c, key) {
+  if (c.accessLedger) {
+    const res = await accessLedgerCall(c, key, { op: "get" });
+    if (res.rec) return res.rec;
+    // One-time seamless migration for access keys created before AccessLedger was enabled.
+    const kvRec = c.kv ? JSON.parse((await c.kv.get(`ak:${key}`)) || "null") : null;
+    if (kvRec) {
+      const seeded = await accessLedgerCall(c, key, { op: "seed", rec: kvRec });
+      return seeded.rec;
+    }
+    return null;
+  }
+  return c.kv ? JSON.parse((await c.kv.get(`ak:${key}`)) || "null") : null;
+}
+export class AccessLedger {
+  constructor(state) { this.state = state; }
+  async fetch(request) {
+    const body = await request.json();
+    const st = this.state.storage;
+    const op = body.op;
+    let rec = (await st.get("rec")) || null;
+    const ensureSeed = async () => {
+      if (!rec && body.seed_rec && typeof body.seed_rec === "object") {
+        rec = {
+          paywall: body.seed_rec.paywall,
+          calls_left: Math.max(0, Math.floor(Number(body.seed_rec.calls_left) || 0)),
+          pending: Array.isArray(body.seed_rec.pending) ? body.seed_rec.pending.slice(0, 10) : [],
+          bought: Math.max(0, Math.floor(Number(body.seed_rec.bought) || 0)),
+          paid_invoices: Array.isArray(body.seed_rec.paid_invoices) ? body.seed_rec.paid_invoices.slice(-200) : [],
+          created_at: body.seed_rec.created_at || new Date().toISOString(),
+        };
+        await st.put("rec", rec);
+      }
+    };
+    if (op === "get") return Response.json({ rec });
+    if (op === "seed") { await ensureSeed(); return Response.json({ rec }); }
+    if (op === "add_pending") {
+      await ensureSeed();
+      if (!rec && body.create_new) {
+        rec = { paywall: body.paywall, calls_left: 0, pending: [], bought: 0, paid_invoices: [], created_at: body.at || new Date().toISOString() };
+      }
+      if (!rec || rec.paywall !== body.paywall) return Response.json({ ok: false, error: "that access_key isn't for this paywall" });
+      if (!Array.isArray(rec.pending)) rec.pending = [];
+      if (rec.pending.length >= 5) return Response.json({ ok: false, error: "too many unpaid packs on this key; pay one of them first" });
+      if (!rec.pending.some((x) => x.invoice === body.invoice)) {
+        rec.pending.push({ invoice: body.invoice, calls: Math.max(1, Math.floor(Number(body.calls) || 0)), at: body.at || new Date().toISOString() });
+        await st.put("rec", rec);
+      }
+      return Response.json({ ok: true, rec });
+    }
+    if (op === "activate") {
+      await ensureSeed();
+      if (!rec) return Response.json({ ok: false, activated: false, rec: null });
+      if (!Array.isArray(rec.paid_invoices)) rec.paid_invoices = [];
+      if (!Array.isArray(rec.pending)) rec.pending = [];
+      const inv = String(body.invoice || "");
+      const pend = rec.pending.find((x) => x.invoice === inv);
+      if (!pend || rec.paid_invoices.includes(inv)) {
+        // Already activated by an earlier or concurrent request: never credit twice.
+        if (pend) { rec.pending = rec.pending.filter((x) => x.invoice !== inv); await st.put("rec", rec); }
+        return Response.json({ ok: true, activated: false, rec });
+      }
+      rec.calls_left += pend.calls;
+      rec.bought += pend.calls;
+      rec.pending = rec.pending.filter((x) => x.invoice !== inv);
+      rec.paid_invoices.push(inv);
+      if (rec.paid_invoices.length > 200) rec.paid_invoices = rec.paid_invoices.slice(-200);
+      await st.put("rec", rec);
+      return Response.json({ ok: true, activated: true, calls: pend.calls, rec });
+    }
+    if (op === "prune_pending") {
+      await ensureSeed();
+      if (!rec) return Response.json({ ok: false, rec: null });
+      const drop = new Set(Array.isArray(body.invoices) ? body.invoices : []);
+      const before = (rec.pending || []).length;
+      rec.pending = (rec.pending || []).filter((x) => x && x.invoice && !drop.has(x.invoice));
+      if (rec.pending.length !== before) await st.put("rec", rec);
+      return Response.json({ ok: true, rec });
+    }
+    if (op === "consume") {
+      await ensureSeed();
+      if (!rec || rec.paywall !== body.paywall) return Response.json({ ok: false, reason: "invalid", rec: null });
+      if (rec.calls_left <= 0) return Response.json({ ok: false, reason: "empty", rec });
+      rec.calls_left -= 1;
+      await st.put("rec", rec);
+      return Response.json({ ok: true, calls_left: rec.calls_left, rec });
+    }
+    if (op === "refund") {
+      if (!rec || rec.paywall !== body.paywall) return Response.json({ ok: false });
+      rec.calls_left += 1;
+      await st.put("rec", rec);
+      return Response.json({ ok: true, calls_left: rec.calls_left, rec });
+    }
+    return new Response("bad op", { status: 400 });
+  }
+}
+
 async function createPaywall(c, a) {
   if (!c.kv) throw new UserError("paywalls are unavailable right now");
   const upstream = checkUpstreamUrl(a.upstream_url, c);
   const dst = await resolveToken(c, a.token || "USDC", a.chain || "base");
   const to = checkAddress(a.recipient, dst.blockchain, "recipient (your wallet)");
+  if (c.block && c.block.has(String(to).toLowerCase())) throw new UserError("This recipient has been blocked by Swap Ripper.");
   const price = String(a.price_per_pack ?? a.price ?? "").trim();
   toUnits(price, dst.decimals);
   const isTest = isTrue(a.test);
@@ -3956,19 +4143,27 @@ async function buyAccess(c, a) {
     link = { payment_link: prevBuy.payment_link, invoice_id: prevBuy.invoice_id };
   } else {
     key = a.access_key ? String(a.access_key).trim() : null;
+    const isNewKey = !key;
     if (key) {
       if (!AK.test(key)) throw new UserError("access_key looks wrong");
-      rec = JSON.parse((await c.kv.get(`ak:${key}`)) || "null");
+      rec = await loadAccessRec(c, key);
       if (!rec || rec.paywall !== pw.id) throw new UserError("that access_key isn't for this paywall");
     } else {
       key = randId("ak_", 28);
-      rec = { paywall: pw.id, calls_left: 0, pending: [], bought: 0, created_at: new Date().toISOString() };
+      rec = { paywall: pw.id, calls_left: 0, pending: [], bought: 0, paid_invoices: [], created_at: new Date().toISOString() };
     }
     if ((rec.pending || []).length >= 5) throw new UserError("too many unpaid packs on this key; pay one of them first");
     link = await createPaymentLink(c, { token: pw.asset, recipient: pw.recipient, amount: pw.price, label: `${pw.name}: ${pw.calls} calls`, test: pw.test });
     if (!link.invoice_id) throw new UserError("This paywall can't start a new purchase right now (storage unavailable). Try again shortly.");
-    rec.pending.push({ invoice: link.invoice_id, calls: pw.calls, at: new Date().toISOString() });
-    await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 });
+    const nowIso = new Date().toISOString();
+    if (c.accessLedger) {
+      const added = await accessLedgerCall(c, key, { op: "add_pending", paywall: pw.id, invoice: link.invoice_id, calls: pw.calls, at: nowIso, seed_rec: rec, create_new: isNewKey });
+      if (!added.ok) throw new UserError(added.error || "too many unpaid packs on this key; pay one of them first");
+      rec = added.rec;
+    } else {
+      rec.pending.push({ invoice: link.invoice_id, calls: pw.calls, at: nowIso });
+      await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 });
+    }
     if (buyKey) await c.kv.put(buyKey, JSON.stringify({ access_key: key, payment_link: link.payment_link, invoice_id: link.invoice_id }), { expirationTtl: 3600 });
   }
   const trust = await sellerTrust(c, pw);
@@ -3994,36 +4189,55 @@ async function buyAccess(c, a) {
 async function activateCredits(c, key, rec) {
   if (!rec.pending || !rec.pending.length) return rec;
   let changed = false;
+  const toPrune = [];
+  const bumpStats = async (calls) => {
+    const sk = `pwstats:${rec.paywall}`;
+    const stt = JSON.parse((await c.kv.get(sk)) || '{"packs":0,"calls_sold":0,"calls_served":0,"revenue":0}');
+    const pw = JSON.parse((await c.kv.get(`pw:${rec.paywall}`)) || "{}");
+    stt.packs += 1; stt.calls_sold += calls; stt.revenue = +(stt.revenue + Number(pw.price || 0)).toFixed(8); stt.last_sale = new Date().toISOString();
+    await c.kv.put(sk, JSON.stringify(stt));
+    if (pw.listed && stt.packs === 1) await dirUpsert(c, pw); // first sale: the listing goes live
+    track(c, "paywall_packs_paid");
+  };
   // Check every pending pack (at most 5): a paid pack behind unpaid ones must still activate right away.
   for (const pend of rec.pending.slice(0, 5)) {
     try {
       const st = await checkPayment(c, { invoice_id: pend.invoice });
       if (st.paid) {
-        rec.calls_left += pend.calls; rec.bought += pend.calls; changed = true;
-        rec.pending = rec.pending.filter((x) => x.invoice !== pend.invoice);
-        const sk = `pwstats:${rec.paywall}`;
-        const stt = JSON.parse((await c.kv.get(sk)) || '{"packs":0,"calls_sold":0,"calls_served":0,"revenue":0}');
-        const pw = JSON.parse((await c.kv.get(`pw:${rec.paywall}`)) || "{}");
-        stt.packs += 1; stt.calls_sold += pend.calls; stt.revenue = +(stt.revenue + Number(pw.price || 0)).toFixed(8); stt.last_sale = new Date().toISOString();
-        await c.kv.put(sk, JSON.stringify(stt));
-        if (pw.listed && stt.packs === 1) await dirUpsert(c, pw); // first sale: the listing goes live
-        track(c, "paywall_packs_paid");
+        if (c.accessLedger) {
+          const act = await accessLedgerCall(c, key, { op: "activate", invoice: pend.invoice, seed_rec: rec });
+          if (act.rec) rec = act.rec;
+          if (act.activated) await bumpStats(act.calls || pend.calls);
+        } else {
+          if (!Array.isArray(rec.paid_invoices)) rec.paid_invoices = [];
+          if (!rec.paid_invoices.includes(pend.invoice)) {
+            rec.calls_left += pend.calls; rec.bought += pend.calls; rec.paid_invoices.push(pend.invoice); changed = true;
+            await bumpStats(pend.calls);
+          }
+          rec.pending = rec.pending.filter((x) => x.invoice !== pend.invoice); changed = true;
+        }
       } else if (Date.now() - Date.parse(pend.at) > 2 * 864e5) {
-        rec.pending = rec.pending.filter((x) => x.invoice !== pend.invoice); changed = true; // stale unpaid pack
+        if (c.accessLedger) toPrune.push(pend.invoice);
+        else { rec.pending = rec.pending.filter((x) => x.invoice !== pend.invoice); changed = true; } // stale unpaid pack
       }
     } catch {
       if (!pend.invoice || Date.now() - Date.parse(pend.at) > 2 * 864e5) {
-        rec.pending = rec.pending.filter((x) => x !== pend); changed = true; // expired or un-trackable pack
+        if (c.accessLedger) { if (pend.invoice) toPrune.push(pend.invoice); }
+        else { rec.pending = rec.pending.filter((x) => x !== pend); changed = true; } // expired or un-trackable pack
       }
     }
   }
-  if (changed) await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 });
+  if (c.accessLedger && toPrune.length) {
+    try { const pr = await accessLedgerCall(c, key, { op: "prune_pending", invoices: toPrune, seed_rec: rec }); if (pr.rec) rec = pr.rec; } catch { /* ignore */ }
+  } else if (!c.accessLedger && changed) {
+    await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 });
+  }
   return rec;
 }
 async function accessStatus(c, a) {
   const key = String(a.access_key || "").trim();
   if (!AK.test(key)) throw new UserError("access_key looks wrong (it starts with 'ak_')");
-  let rec = JSON.parse((await c.kv.get(`ak:${key}`)) || "null");
+  let rec = await loadAccessRec(c, key);
   if (!rec) throw new UserError("access_key not found");
   rec = await activateCredits(c, key, rec);
   return { access_key: key, paywall_id: rec.paywall, gateway_url: gatewayUrl(c, rec.paywall), calls_left: rec.calls_left,
@@ -4031,15 +4245,17 @@ async function accessStatus(c, a) {
     tip: rec.calls_left > 0 ? "Ready: call the gateway_url with header X-Access-Key." : "No credits yet: pay the pack's payment_link (or buy_access again to top up)." };
 }
 async function paywallStats(c, a) {
+  if (!allowBurst(c, "admin", 30)) throw new UserError("Too many admin requests in the last minute. Wait a minute and try again.");
   const pw = await loadPaywall(c, a.paywall_id);
-  if (!a.admin_key || (await sha256hex(String(a.admin_key))) !== pw.admin_hash) throw new UserError("admin_key is wrong");
+  if (!a.admin_key || !safeEq(await sha256hex(String(a.admin_key)), pw.admin_hash)) throw new UserError("admin_key is wrong");
   const st = JSON.parse((await c.kv.get(`pwstats:${pw.id}`)) || '{"packs":0,"calls_sold":0,"calls_served":0,"revenue":0}');
   return { ...publicPaywall(c, pw), upstream_url: pw.upstream, recipient: pw.recipient, stats: { ...st, revenue: `${st.revenue} ${pw.token}` },
     note: "Revenue is paid straight to your wallet by each buyer's swap; this is a tally of completed packs. calls_served is approximate (sampled)." };
 }
 async function setPaywallEnabled(c, a) {
+  if (!allowBurst(c, "admin", 30)) throw new UserError("Too many admin requests in the last minute. Wait a minute and try again.");
   const pw = await loadPaywall(c, a.paywall_id);
-  if (!a.admin_key || (await sha256hex(String(a.admin_key))) !== pw.admin_hash) throw new UserError("admin_key is wrong");
+  if (!a.admin_key || !safeEq(await sha256hex(String(a.admin_key)), pw.admin_hash)) throw new UserError("admin_key is wrong");
   pw.enabled = a.enabled === true || a.enabled === "true";
   if (a.listed !== undefined) pw.listed = (a.listed === true || a.listed === "true") && !pw.test;
   await c.kv.put(`pw:${pw.id}`, JSON.stringify(pw));
@@ -4088,10 +4304,13 @@ async function handleGateway(request, url, c) {
     catch (e) { if (!(e instanceof UserError)) console.log("gateway buy error", pw.id, e && e.stack); return json({ error: friendlyError(e) }, e instanceof UserError ? 400 : 502); }
   }
   if (!pw.enabled) return json({ error: "This paywall is switched off by its owner." }, 503);
-  const auth = request.headers.get("x-access-key") || (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "") || url.searchParams.get("access_key") || "";
+  const auth = request.headers.get("x-access-key") || (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "") || "";
   const key = AK.test(auth.trim()) ? auth.trim() : null;
-  if (!key) return paywall402(c, pw, "No access key. Buy a pack first.");
-  let rec = JSON.parse((await c.kv.get(`ak:${key}`)) || "null");
+  if (!key) {
+    if (url.searchParams.has("access_key")) return json({ error: "Never put access_key in the URL (URLs can be logged). Send header X-Access-Key instead." }, 400);
+    return paywall402(c, pw, "No access key. Buy a pack first.");
+  }
+  let rec = await loadAccessRec(c, key);
   if (!rec || rec.paywall !== pw.id) return paywall402(c, pw, "This access key isn't valid for this API.");
   if (rec.calls_left <= 0) rec = await activateCredits(c, key, rec);
   if (rec.calls_left <= 0) return paywall402(c, pw, (rec.pending || []).length ? "Your pack isn't paid yet (or the payment is still processing). Pay its payment_link, then retry." : "Out of credits. Buy another pack (POST /_buy with your access_key) to top up.");
@@ -4101,8 +4320,9 @@ async function handleGateway(request, url, c) {
   // Stay inside the seller's base path: no "..", no encoded dots/slashes that could escape it.
   if (/(^|\/)\.\.?(\/|$)|%2e|%2f|%5c|\\/i.test(sub)) return json({ error: "Invalid path." }, 400);
   const base = new URL(pw.upstream);
-  const target = new URL(pw.upstream + (sub === "/" ? "" : sub));
   const basePath = base.pathname.replace(/\/$/, "");
+  const target = new URL(base.toString());
+  target.pathname = sub === "/" ? (basePath || "/") : (basePath + sub);
   if (target.origin !== base.origin || !(target.pathname === basePath || target.pathname.startsWith(basePath + "/") || basePath === ""))
     return json({ error: "Invalid path." }, 400);
   url.searchParams.forEach((v, k) => { if (k !== "access_key") target.searchParams.append(k, v); });
@@ -4112,13 +4332,30 @@ async function handleGateway(request, url, c) {
   h.set("X-Forwarded-By", "swap-ripper-paywall");
   let body;
   if (!["GET", "HEAD"].includes(request.method)) { body = await request.arrayBuffer(); if (body.byteLength > PW_MAX_BODY) return json({ error: "Request body too large (max 1 MB)" }, 413); }
-  rec.calls_left -= 1;
-  try { await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 }); }
-  catch { return json({ error: "Paid calls are temporarily paused (credit storage unavailable). Your credits are safe; try again shortly." }, 503); }
+  if (c.accessLedger) {
+    let cons;
+    try { cons = await accessLedgerCall(c, key, { op: "consume", paywall: pw.id, seed_rec: rec }); }
+    catch { return json({ error: "Paid calls are temporarily paused (credit storage unavailable). Your credits are safe; try again shortly." }, 503); }
+    if (!cons.ok) {
+      const pendingLeft = (cons.rec && cons.rec.pending && cons.rec.pending.length) || 0;
+      return paywall402(c, pw, pendingLeft ? "Your pack isn't paid yet (or the payment is still processing). Pay its payment_link, then retry." : "Out of credits. Buy another pack (POST /_buy with your access_key) to top up.");
+    }
+    rec = cons.rec;
+  } else {
+    rec.calls_left -= 1;
+    try { await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 }); }
+    catch { return json({ error: "Paid calls are temporarily paused (credit storage unavailable). Your credits are safe; try again shortly." }, 503); }
+  }
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), PW_TIMEOUT_MS);
   let up;
   // Give the credit back when the seller's API fails. Retried once; a storage error never turns into a crash.
   const refundCredit = async () => {
+    if (c.accessLedger) {
+      for (let i = 0; i < 2; i++) {
+        try { const rf = await accessLedgerCall(c, key, { op: "refund", paywall: pw.id }); if (rf.ok) { rec.calls_left = rf.calls_left; return true; } } catch { /* retry once */ }
+      }
+      return false;
+    }
     rec.calls_left += 1;
     for (let i = 0; i < 2; i++) { try { await c.kv.put(`ak:${key}`, JSON.stringify(rec), { expirationTtl: 400 * 86400 }); return true; } catch { /* retry once */ } }
     rec.calls_left -= 1; return false;
@@ -4151,16 +4388,18 @@ async function handleGateway(request, url, c) {
 async function createPaymentLink(c, a) {
   const dst = await resolveToken(c, a.token, a.chain);
   const to = checkAddress(a.recipient, dst.blockchain, "recipient");
+  if (c.block && c.block.has(String(to).toLowerCase())) throw new UserError("This recipient has been blocked by Swap Ripper.");
   if (a.amount !== undefined && a.amount !== null && a.amount !== "") {
     toUnits(a.amount, dst.decimals);
     const usd = Number(a.amount) * Number(dst.price || 0);
     if (overCap(usd)) throw new UserError(`amount is too high: one payment can be at most $${MAX_USD} (this is ~$${usd.toFixed(0)}). Split it into smaller invoices.`);
   }
   const isTest = isTrue(a.test);
+  const cleanLabel = a.label ? cleanSellerText(a.label, 80) : null;
   const p = new URLSearchParams({ to, token: dst.symbol, chain: dst.blockchain });
   if (isTest) p.set("test", "1");
   if (a.amount) p.set("amount", String(a.amount));
-  if (a.label) p.set("label", String(a.label).slice(0, 80));
+  if (cleanLabel) p.set("label", cleanLabel);
   const ref = a.referrer ? cleanReferrer(c, a.referrer) : null;
   if (ref) p.set("ref", ref);
   let invoice_id = null, webhook_secret = null;
@@ -4171,9 +4410,9 @@ async function createPaymentLink(c, a) {
     if (webhook) webhook_secret = randId("whsec_", 24);
     try {
       await c.kv.put(`inv:${invoice_id}`, JSON.stringify({ to, token: dst.symbol, chain: dst.blockchain, amount: a.amount || null,
-        label: a.label ? String(a.label).slice(0, 80) : null, created_at: new Date().toISOString(), link: `${c.origin}/pay?${p}`, deposits: [],
+        label: cleanLabel || null, created_at: new Date().toISOString(), link: `${c.origin}/pay?${p}`, deposits: [],
         webhook, webhook_secret, test: isTest }), { expirationTtl: INV_TTL });
-      if (webhook) await c.kv.put(`hook:${invoice_id}`, "1", { expirationTtl: 30 * 86400 });
+      if (webhook) await c.kv.put(`hook:${invoice_id}`, "1", { expirationTtl: 7 * 86400 });
     } catch {
       if (webhook) throw new UserError("Payment notifications couldn't be saved right now (storage unavailable). Try again shortly, or leave out webhook_url.");
       invoice_id = null; webhook_secret = null; p.delete("inv");
@@ -4586,6 +4825,7 @@ async function referralStats(c, a) {
 // ---- plain-English quote
 async function quoteFromText(c, a) {
   const t = String(a.request || "").trim();
+  if (t.length > 500) throw new UserError("request is too long");
   const m = t.match(/(?:swap|convert|exchange|trade|send|bridge)?\s*([\d.,]+)\s*\$?([A-Za-z0-9.@]+)(?:\s+(?:on|from|@)\s+([A-Za-z][A-Za-z0-9 -]*?))?\s+(?:to|for|into|->|=>)\s+\$?([A-Za-z0-9.@]+)(?:\s+(?:on|@)\s+([A-Za-z][A-Za-z0-9 -]*?))?\s*[.!?]?$/i);
   if (!m) throw new UserError("Couldn't parse that. Try: '25 USDC on solana to ETH on base'.");
   const [, amount, from, fromChain, to, toChain] = m;
@@ -5096,7 +5336,7 @@ for (const t of TOOLS) {
   if (typeof h.idempotentHint !== "boolean") h.idempotentHint = !!h.readOnlyHint;
   if (typeof h.openWorldHint !== "boolean") h.openWorldHint = true;
 }
-const TOOL_MAP = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
+const TOOL_MAP = Object.assign(Object.create(null), Object.fromEntries(TOOLS.map((t) => [t.name, t])));
 // The default connection shows 10 core tools with short "use when" descriptions and only the
 // inputs most agents need. Every tool (and every input) still works when called; /mcp/full lists all.
 const CORE = {
@@ -5168,8 +5408,9 @@ async function handleRpc(msg, c) {
     case "tools/list":
       return ok({ tools: publicTools(c) });
     case "tools/call": {
-      const tool = TOOL_MAP[params.name];
-      if (!tool) return err(-32602, `Unknown tool: ${params.name}`);
+      const toolName = typeof params.name === "string" ? params.name : "";
+      const tool = Object.hasOwn(TOOL_MAP, toolName) ? TOOL_MAP[toolName] : null;
+      if (!tool) return err(-32602, `Unknown tool: ${String(params.name)}`);
       track(c, `tool:${tool.name}`);
       noteClient(c, "tools", clientSlug(String(c.ua || "").split(/[\/ ]/)[0]));
       try {
@@ -5197,15 +5438,28 @@ async function handleRpc(msg, c) {
   }
 }
 
+const API_MAX_BODY = 65536;
+async function readJsonBody(request, maxBytes = API_MAX_BODY) {
+  const len = Number(request.headers.get("content-length") || 0);
+  if (len > maxBytes) return { tooLarge: true };
+  let raw;
+  try { raw = await request.text(); } catch { return { parseError: true }; }
+  if (raw.length > maxBytes) return { tooLarge: true };
+  if (!raw.trim()) return { empty: true };
+  try { return { ok: true, body: JSON.parse(raw) }; } catch { return { parseError: true }; }
+}
+
 async function handleMcp(request, c) {
   if (request.method === "GET") {
     return json({ error: "This MCP server uses stateless Streamable HTTP. POST JSON-RPC to this URL." }, 405, { Allow: "POST" });
   }
   if (request.method === "DELETE") return new Response(null, { status: 204, headers: cors });
-  let body;
-  try { body = await request.json(); } catch {
+  const parsed = await readJsonBody(request);
+  if (parsed.tooLarge) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large (max 64 KB)." } }, 413);
+  if (!parsed.ok) {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
   }
+  const body = parsed.body;
   if (Array.isArray(body)) {
     if (body.length > MAX_BATCH) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: `Batch too large: send at most ${MAX_BATCH} messages per request.` } }, 400);
     const out = (await Promise.all(body.map((m) => handleRpc(m, c)))).filter(Boolean);
@@ -5216,17 +5470,29 @@ async function handleMcp(request, c) {
 }
 
 // ------------------------------------------------------------------ REST
+const REST_MAP = Object.assign(Object.create(null), { tokens: "search_tokens", chains: "list_chains", quote: "get_quote", swap: "create_swap", pay: "pay_exact", status: "get_swap_status", prices: "get_prices", compare: "compare_quotes", text: "quote_from_text", referrals: "referral_stats", link: "create_payment_link", invoice: "check_payment", receipt: "get_receipt", verify: "verify_receipt", limits: "create_spending_policy", policy: "policy_status", policy_enabled: "set_policy_enabled", paywall: "create_paywall", paywalls: "find_paywalls", buy: "buy_access", access: "access_status", paywall_stats: "paywall_stats", paywall_enabled: "set_paywall_enabled", gas: "refuel_gas", x402: "fund_x402", payany: "pay" });
 async function handleRest(request, url, c) {
   const route = url.pathname.replace(/^\/api\/?/, "");
+  // Never accept long-lived secrets in URL query strings (URLs can land in server logs and browser history).
+  if (url.searchParams.has("admin_key")) {
+    return json({ error: "Never put admin_key in the URL (URLs can be logged). Send it in a POST JSON body instead." }, 400);
+  }
+  if (url.searchParams.has("access_key")) {
+    return json({ error: "Never put access_key in the URL (URLs can be logged). Send it in a POST JSON body or header X-Access-Key instead." }, 400);
+  }
   let args = Object.fromEntries(url.searchParams);
   if (request.method === "POST") {
-    try { const b = await request.json(); if (b && typeof b === "object" && !Array.isArray(b)) args = { ...args, ...b }; } catch { /* empty body ok */ }
+    const parsed = await readJsonBody(request);
+    if (parsed.tooLarge) return json({ error: "Request body too large (max 64 KB)." }, 413);
+    if (parsed.ok && parsed.body && typeof parsed.body === "object" && !Array.isArray(parsed.body)) args = { ...args, ...parsed.body };
   }
-  const map = { tokens: "search_tokens", chains: "list_chains", quote: "get_quote", swap: "create_swap", pay: "pay_exact", status: "get_swap_status", prices: "get_prices", compare: "compare_quotes", text: "quote_from_text", referrals: "referral_stats", link: "create_payment_link", invoice: "check_payment", receipt: "get_receipt", verify: "verify_receipt", limits: "create_spending_policy", policy: "policy_status", policy_enabled: "set_policy_enabled", paywall: "create_paywall", paywalls: "find_paywalls", buy: "buy_access", access: "access_status", paywall_stats: "paywall_stats", paywall_enabled: "set_paywall_enabled", gas: "refuel_gas", x402: "fund_x402", payany: "pay" };
-  const tool = TOOL_MAP[map[route]];
+  const hdrAccess = request.headers.get("x-access-key");
+  if (route === "access" && !args.access_key && hdrAccess) args.access_key = hdrAccess;
+  const toolName = Object.hasOwn(REST_MAP, route) ? REST_MAP[route] : null;
+  const tool = toolName && Object.hasOwn(TOOL_MAP, toolName) ? TOOL_MAP[toolName] : null;
   if (tool) track(c, `rest:${route}`);
-  if (!tool) return json({ error: "Unknown endpoint", endpoints: Object.keys(map).map((k) => `/api/${k}`) }, 404);
-  if (["swap", "pay", "compare", "gas", "x402", "payany", "verify", "limits", "policy_enabled", "paywall", "buy", "paywall_enabled"].includes(route) && request.method !== "POST") return json({ error: `Use POST for /api/${route}` }, 405);
+  if (!tool) return json({ error: "Unknown endpoint", endpoints: Object.keys(REST_MAP).map((k) => `/api/${k}`) }, 404);
+  if (["swap", "pay", "compare", "gas", "x402", "payany", "verify", "limits", "policy_enabled", "paywall", "buy", "paywall_stats", "paywall_enabled"].includes(route) && request.method !== "POST") return json({ error: `Use POST for /api/${route}` }, 405);
   const limited = rateLimited(c, tool.name);
   if (limited) return json({ error: limited }, 429);
   if (c.referrer && !args.referrer) args.referrer = c.referrer;
@@ -5277,8 +5543,7 @@ function openapi(origin) {
       "/api/paywalls": { get: { operationId: "findPaywalls", summary: "Search the public directory of paywalled APIs",
         parameters: [q("query", false)], responses: { 200: { description: "Paywalls" } } } },
       "/api/buy": post("buyAccess", "Buy a pack of calls for a paywalled API", t("buy_access")),
-      "/api/access": { get: { operationId: "accessStatus", summary: "Check remaining credits on an access key",
-        parameters: [q("access_key", true)], responses: { 200: { description: "Access status" } } } },
+      "/api/access": post("accessStatus", "Check remaining credits on an access key: send access_key in the POST body or header X-Access-Key (never in the URL)", t("access_status")),
       "/api/paywall_stats": post("paywallStats", "View sales and usage stats for a paywall: send admin_key in the POST body (never in the URL)", t("paywall_stats")),
       "/api/paywall_enabled": post("setPaywallEnabled", "Switch a paywall on or off, or change directory listing", t("set_paywall_enabled")),
       "/api/status": { get: { operationId: "getSwapStatus", summary: "Swap status (optional long-poll)",
@@ -8166,7 +8431,7 @@ ${expired ? '<p id="st" class="center muted"></p>' : '<div id="st" class="status
 const dl=document.getElementById("dl");if(dl)try{dl.textContent=new Date(dl.dataset.t).toLocaleString([], {dateStyle:"medium",timeStyle:"short"});}catch{}
 document.querySelectorAll(".copy").forEach((b)=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.c);b.textContent="Copied ✓";setTimeout(()=>b.textContent="Copy",1500);}catch{}});
 ${expired ? "" : `const st=document.getElementById("st");
-const poll=async()=>{try{const s=await (await fetch("/api/status?"+new URLSearchParams({deposit_address:${JSON.stringify(p.to)},deposit_memo:${JSON.stringify(p.m || "")},route:${JSON.stringify(p.r || "")},wait_seconds:20}))).json();
+const poll=async()=>{try{const s=await (await fetch("/api/status?"+new URLSearchParams({deposit_address:${JSON.stringify(p.to).replace(/</g, "\\u003c").replace(/>/g, "\\u003e")},deposit_memo:${JSON.stringify(p.m || "").replace(/</g, "\\u003c").replace(/>/g, "\\u003e")},route:${JSON.stringify(p.r || "").replace(/</g, "\\u003c").replace(/>/g, "\\u003e")},wait_seconds:20}))).json();
 if(s.status==="SUCCESS"){st.innerHTML='<span class="ok">✓ Paid. The recipient has been paid.</span>';return;}
 if(s.status==="REFUNDED"||s.status==="FAILED"){st.innerHTML='<span class="err">'+(s.meaning||("Status: "+s.status)).replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span>';return;}
 if(s.status==="PROCESSING"||s.status==="KNOWN_DEPOSIT_TX")st.innerHTML='<span class="dot"></span><span>Payment received, delivering…</span>';
@@ -8302,7 +8567,7 @@ ${appTop("sell")}
 </div>
 <script>
 const e=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const post=async(p,b)=>(await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})).json();
+const post=async(p,b)=>{try{const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});return await r.json();}catch{return{error:"Couldn't reach the server. Check your connection and try again."};}};
 const v=(id)=>document.getElementById(id).value.trim(), on=(id)=>document.getElementById(id).checked;
 document.getElementById("mk").onclick=async()=>{const o=document.getElementById("out");o.innerHTML='<p class="muted">Creating…</p>';
  const b={upstream_url:v("up"),price_per_pack:v("pr"),calls_per_pack:Number(v("cl")),token:v("tk"),chain:v("ch"),recipient:v("rc"),name:v("nm"),description:v("ds"),listed:on("ls"),test:on("ts")};
@@ -8366,7 +8631,7 @@ ${appTop("limits")}
 </div>
 <script>
 const e=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const post=async(p,b)=>(await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})).json();
+const post=async(p,b)=>{try{const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});return await r.json();}catch{return{error:"Couldn't reach the server. Check your connection and try again."};}};
 const v=(id)=>document.getElementById(id).value.trim();
 // Totals are tracked to a millionth of a dollar; show cents unless the amount is under a cent.
 const usd=(n)=>{n=Number(n)||0;return n>0&&n<0.01?n.toFixed(6).replace(/0+$/,""):n.toFixed(2).replace(/\\.00$/,"");};
@@ -8396,7 +8661,7 @@ document.getElementById("mk").onclick=async()=>{const o=document.getElementById(
  document.getElementById("copyrc").onclick=async(ev)=>{try{await navigator.clipboard.writeText(ru);ev.target.textContent="Copied ✓";setTimeout(()=>ev.target.textContent="Copy remote link",1500);}catch{}};};
 const show=(j)=>{const o=document.getElementById("sout");if(j.error){o.innerHTML='<p class="err">'+e(j.error)+'</p>';return;}
  let h='<p>'+(j.limits?('Spent today: <b>$'+e(usd(j.spent_today_usd))+'</b> · left: <b>$'+e(usd(j.left_today_usd))+'</b> · '+(j.limits.enabled?'<span class="ok">ON</span>':'<span class="err">OFF</span>')):e(j.message))+'</p>';
- if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td>'+e(when(x.at))+'</td><td>$'+e(x.usd)+'</td><td>'+e(nice(x.receive))+'</td></tr>').join("")+'</table>';
+ if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td>'+e(when(x.at))+'</td><td>$'+e(x.usd)+(x.test?' (test)':'')+'</td><td>'+e(nice(x.receive))+'</td></tr>').join("")+'</table>';
  else if(j.log)h+='<p class="muted">No payments yet.</p>';
  if(j.pending_approvals&&j.pending_approvals.length)h+='<h2>Waiting for your approval</h2><table>'+j.pending_approvals.map(x=>'<tr><td>'+e(when(x.at))+'</td><td>$'+e(x.usd)+(x.test?' (test)':'')+'</td><td>'+e(nice(x.receives||x.send))+'</td><td>'+(/^https:\\/\\/[^\\s"<>]+\\/w\\//.test(x.wallet_link||"")?'<a href="'+e(x.wallet_link)+'" target="_blank" rel="noopener">Review &amp; approve</a>':'')+'</td></tr>').join("")+'</table><p class="muted">Only approve payments you expect. Paid or refused ones stay listed until they expire.</p>';
  o.innerHTML=h;};
@@ -8425,7 +8690,7 @@ const renderRemote=(j)=>{
   h+='<p class="muted">Only approve payments you expect. Paid or refused ones stay listed until they expire.</p>';
  }
  h+='<h2 style="margin-top:20px">Recent spending</h2>';
- if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td class="muted">'+e(when(x.at))+'</td><td><b>$'+e(x.usd)+'</b></td><td>'+e(nice(x.receive))+'</td></tr>').join("")+'</table>';
+ if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td class="muted">'+e(when(x.at))+'</td><td><b>$'+e(x.usd)+'</b>'+(x.test?' <span class="muted">(test)</span>':'')+'</td><td>'+e(nice(x.receive))+'</td></tr>').join("")+'</table>';
  else h+='<p class="muted">No payments yet.</p>';
  b.innerHTML=h;
  document.getElementById("rtog").onclick=async(ev)=>{ev.target.disabled=true;try{const r=await post("/api/policy_enabled",{policy_id:rCred.pid,admin_key:rCred.ak,enabled:!on});if(r.error){b.innerHTML='<p class="err">'+e(r.error)+'</p>';return;}await loadRemote();}catch{ev.target.disabled=false;}};
@@ -8487,7 +8752,9 @@ if (!C.to) {
   document.getElementById("mk").onclick = async () => {
     const out = document.getElementById("out"); out.innerHTML = '<p class="muted" style="margin-top:12px">Creating…</p>';
     const body = { token: t.value, chain: ch.value, recipient: to.value.trim(), amount: am.value.trim(), label: lb.value.trim() };
-    const r = await fetch("/api/link?" + new URLSearchParams(body)); const j = await r.json();
+    let j;
+    try { const r = await fetch("/api/link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); j = await r.json(); }
+    catch { j = { error: "Couldn't reach the server. Try again." }; }
     out.innerHTML = j.error ? '<p class="err" style="margin-top:12px">' + e(j.error) + '</p>' :
       '<p class="ok" style="margin-top:16px">✓ Payment link ready.</p><label>Your link</label><div class="row"><div class="mono">' + e(j.payment_link) + '</div>' + copyBtn(j.payment_link) + '</div><p class="muted" style="margin-top:6px">Send it to anyone. You receive <b>' + e(j.receives) + '</b>.</p>' +
       (j.button_html ? '<label>Button for your website</label><div style="margin:8px 0">' + j.button_html + '</div><div class="row"><div class="mono">' + e(j.button_html) + '</div>' + copyBtn(j.button_html) + '</div>' : '');
@@ -8512,8 +8779,10 @@ if (!C.to) {
     if (C.ref) body.referrer = C.ref;
     if (C.inv) body.invoice = C.inv;
     if (C.test) body.test = true;
-    const r = await fetch("/api/pay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = await r.json(); btn.disabled = false;
+    let j;
+    try { const r = await fetch("/api/pay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); j = await r.json(); }
+    catch { j = { error: "Couldn't reach the server. Try again." }; }
+    btn.disabled = false;
     if (j.error) { out.innerHTML = '<p class="err" style="margin-top:12px">' + e(j.error) + '</p>'; return; }
     btn.classList.add("hide");
     out.innerHTML = (j.test ? '<div class="warn bad" style="margin-top:14px"><b>TEST MODE:</b> do not send real funds. This test payment completes automatically in ~15s.</div>' : '') +
@@ -8595,6 +8864,7 @@ export default {
         const cache = typeof caches !== "undefined" ? caches.default : null;
         const key = new Request(origin + "/api/exposure?address=" + encodeURIComponent(q.trim().toLowerCase().startsWith("0x") ? q.trim().toLowerCase() : q.trim()));
         if (cache && !looksSecret(q)) { try { const hit = await cache.match(key); if (hit) return hit; } catch {} }
+        if (!allowBurst(c, "exposure", 20)) return json({ error: "Too many address checks in the last minute. Wait a minute and try again." }, 429);
         try {
           const out = await exposureCheck(c, q);
           const res = json(out, 200, { "Cache-Control": out.incomplete ? "no-store" : "public, max-age=60" });
@@ -8610,7 +8880,11 @@ export default {
       if (path === "/exposure" || path === "/check") { track(c, "view:exposure"); return text(exposurePage(origin, c), "text/html"); }
       if (path === "/.well-known/security.txt" || path === "/security.txt") return text(securityTxt(origin));
       if (path === "/llms.txt") { track(c, "view:llms"); return text(llmsTxt(origin, c)); }
-      if (path === "/stats") return json(await usageStats(c, Math.min(Number(url.searchParams.get("days")) || 14, 60)));
+      if (path === "/stats") {
+        if (!allowBurst(c, "stats", 15)) return json({ error: "Too many stats requests in the last minute. Wait a minute." }, 429);
+        const days = Math.max(1, Math.min(Math.floor(Number(url.searchParams.get("days")) || 14), 60));
+        return json(await usageStats(c, days));
+      }
       if (path === "/.well-known/mcp.json" || path === "/.well-known/mcp") {
         return json({ name: NAME, version: VERSION, description: DESCRIPTION, transport: "streamable-http", url: `${origin}/mcp` });
       }

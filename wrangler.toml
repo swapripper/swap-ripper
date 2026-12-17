@@ -23,14 +23,23 @@ binding = "STATS"
 id = "9f4e123ee12e447fac9f8a1ebee53b2f"
 
 # Daily spending totals for spending policies (atomic, one instance per policy).
-# paused-worker.js exports a stub of the same class so `npm run pause` still deploys.
+# Paywall access-key credit ledgers (atomic, one instance per access key).
+# paused-worker.js exports stubs of both classes so `npm run pause` still deploys.
 [[durable_objects.bindings]]
 name = "POLICY_LEDGER"
 class_name = "PolicyLedger"
 
+[[durable_objects.bindings]]
+name = "ACCESS_LEDGER"
+class_name = "AccessLedger"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["PolicyLedger"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["AccessLedger"]
 
 [triggers]
 crons = ["*/5 * * * *"]

@@ -41,7 +41,7 @@ const TESTPAY = { token: "USDC", chain: "base", amount_out: "12", pay_with_token
   const pol = await post("/api/limits", { max_per_payment_usd: 50, max_per_day_usd: 100, approve_above_usd: 5, approval_webhook_url: "https://ntfy.sh/sr-abcdefghijkmnpqrstuvwxyz" }, "198.51.100.11");
   const pay = await post(`/api/p/${pol.data.policy_id}/pay`, TESTPAY, "198.51.100.11");
   ck("over-limit payment is approval-locked", pay.status === 200 && pay.data.approval_required === true && !pay.data.wallet_link, JSON.stringify(pay.data).slice(0, 200));
-  const own = await get(`/api/policy?policy_id=${pol.data.policy_id}&admin_key=${pol.data.admin_key}`, "198.51.100.11");
+  const own = await post("/api/policy", { policy_id: pol.data.policy_id, admin_key: pol.data.admin_key }, "198.51.100.11");
   const p0 = own.data.pending_approvals && own.data.pending_approvals[0];
   ck("owner sees the pending approval with its link", own.status === 200 && p0 && p0.payment_ref === pay.data.payment_ref && /^https:\/\/x\.dev\/w\//.test(p0.wallet_link) && p0.usd === 12, JSON.stringify(own.data).slice(0, 300));
   const anon = await get(`/api/policy?policy_id=${pol.data.policy_id}`, "198.51.100.11");

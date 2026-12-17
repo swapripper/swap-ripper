@@ -68,8 +68,8 @@ async function hmacSha256Hex(key, msg) {
   const pub = await (await w.fetch(new Request(`${B}/api/policy?policy_id=${pol.data.policy_id}`), env, { waitUntil() {} })).json();
   ck("public policy_status hides webhook URL", pub.limits.approval_alerts_enabled === true && !("approval_webhook_url" in pub) && !JSON.stringify(pub).includes("ntfy.sh"));
 
-  // Admin policy_status shows the webhook URL
-  const adm = await (await w.fetch(new Request(`${B}/api/policy?policy_id=${pol.data.policy_id}&admin_key=${pol.data.admin_key}`), env, { waitUntil() {} })).json();
+  // Admin policy_status shows the webhook URL (via POST body, never query string)
+  const adm = (await post("/api/policy", { policy_id: pol.data.policy_id, admin_key: pol.data.admin_key })).data;
   ck("admin policy_status reveals webhook URL", adm.approval_webhook_url === "https://ntfy.sh/swapripper-test-topic");
 
   // Under threshold ($3 <= $5): no alert fired

@@ -188,7 +188,7 @@ for (const withDO of [true, false]) {
   const rec = JSON.parse(store.get(`ak:${ak}`));
   rec.calls_left = 10; rec.pending = [{ invoice: "inv_deaddeaddead", calls: 5, at: new Date(Date.now() - 3 * 864e5).toISOString() }];
   store.set(`ak:${ak}`, JSON.stringify(rec));
-  const acc = await req(env, `/api/access?access_key=${ak}`);
+  const acc = await req(env, "/api/access", { access_key: ak });
   ck("activateCredits prunes expired/missing pending invoices", acc.s === 200 && acc.j.unpaid_packs.length === 0, JSON.stringify(acc.j));
   upstreamStatus = 500;
   const origRand = Math.random; Math.random = () => 0; // force sampling branch

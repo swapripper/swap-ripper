@@ -56,7 +56,7 @@ const evm = "0x1111111111111111111111111111111111111111", sol = "9WzDXwBbmkg8ZTb
   ck("retried buy_access returns the same access_key and invoice", a.status === 200 && b.status === 200 && a.data.access_key === b.data.access_key && a.data.invoice_id === b.data.invoice_id && b.data.idempotent_replay === true,
     JSON.stringify({ a: a.data.access_key, b: b.data.access_key, ai: a.data.invoice_id, bi: b.data.invoice_id }));
   ck("retried buy_access replays the same payment", a.data.payment.deposit_address && a.data.payment.deposit_address === b.data.payment.deposit_address && b.data.payment.idempotent_replay === true);
-  const st = await get(`/api/access?access_key=${a.data.access_key}`);
+  const st = await post("/api/access", { access_key: a.data.access_key });
   ck("the key has exactly one pending pack", st.status === 200 && st.data.unpaid_packs.length === 1, JSON.stringify(st.data));
 }
 
