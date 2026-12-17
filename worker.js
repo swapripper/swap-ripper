@@ -5668,10 +5668,12 @@ header.top{display:flex;align-items:center;justify-content:space-between;padding
 .brand{display:flex;align-items:center;gap:10px;font:700 20px "Bricolage Grotesque",sans-serif;color:var(--ink);text-decoration:none}
 .brand img{width:30px;height:30px}
 nav a{margin-left:22px;color:var(--soft);text-decoration:none;font-weight:500}nav a:hover{color:var(--ink)}
-.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:56px;align-items:start;padding:40px 0 72px}
+.hero{display:grid;grid-template-columns:1fr;gap:34px;justify-items:center;padding:32px 0 64px}
+.hero>div:first-child{text-align:center;max-width:760px;width:100%}
 h1{font:800 clamp(40px,5.6vw,68px)/1.02 "Bricolage Grotesque",sans-serif;letter-spacing:-.025em;margin:0 0 22px}
-.lede{font-size:20px;color:var(--soft);max-width:34ch;margin:0 0 30px}
-.connect{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;max-width:520px}
+.lede{font-size:20px;color:var(--soft);max-width:52ch;margin:0 auto 26px}
+.connect{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;max-width:540px}
+.hero .connect{margin:0 auto;max-width:540px}
 .connect code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
 .btn{font:600 15px "Instrument Sans",sans-serif;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;text-decoration:none;display:inline-block}
 .hero>*{min-width:0}.connect code{min-width:0}
@@ -5679,10 +5681,12 @@ h1{font:800 clamp(40px,5.6vw,68px)/1.02 "Bricolage Grotesque",sans-serif;letter-
 .btn.go{background:var(--violet);color:#fff}.btn.go:hover{background:#5527d6;color:#fff}
 .btn.plain{background:transparent;color:var(--ink);border:1px solid var(--line)}.btn.plain:hover{border-color:var(--ink)}
 .small{font-size:14px;color:var(--soft)}
-.hero .small{margin:12px 0 26px}
+.hero .small{margin:14px auto 22px;max-width:56ch}
 .actions{display:flex;gap:10px;flex-wrap:wrap}
+.hero .installs,.hero .actions{justify-content:center}
 /* the one bold element: live demo */
 .demo{background:var(--ink);color:#E7ECF7;border-radius:22px;padding:26px;box-shadow:0 30px 60px -30px rgba(20,33,61,.55);position:relative;overflow:hidden}
+.hero .demo{width:100%;max-width:760px;text-align:left}
 .demo::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:linear-gradient(90deg,var(--violet),#06B6D4)}
 .demo h2{font:700 26px "Bricolage Grotesque",sans-serif;margin:4px 0 6px;color:#fff;letter-spacing:-.01em}
 .demo p{margin:0 0 16px;color:#A9B4CF;font-size:15px}
@@ -8390,7 +8394,7 @@ const ROUTE_WEB_CSS = `.rweb{position:relative;margin:14px 0 12px;padding:12px 1
 .rweb-title{display:inline-flex;align-items:center;gap:7px;font:600 10.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.11em;text-transform:uppercase;color:#93A8CE}
 .rweb-pulse{width:7px;height:7px;border-radius:999px;background:#38BDF8;box-shadow:0 0 10px #38BDF8;animation:rwPulse 1.8s ease-in-out infinite}
 .rweb-badge{font:600 10px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;padding:4px 8px;border-radius:999px;border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.12);color:#7DD3FC;white-space:nowrap}
-.rweb-svg{display:block;width:100%;height:auto;max-height:156px}
+.rweb-svg{display:block;width:100%;height:auto;max-height:220px}
 .rweb-mesh{stroke:rgba(148,163,184,.16);stroke-width:1;fill:none}
 .rweb-spoke{stroke:rgba(56,189,248,.2);stroke-width:1;stroke-dasharray:3 4;fill:none}
 .rweb-flow{fill:none;stroke-linecap:round;stroke-width:2.2;stroke-dasharray:6 6;animation:rwDash 1.4s linear infinite;opacity:.85}
