@@ -5650,7 +5650,7 @@ function landing(origin, c) {
 <meta property="og:type" content="website"><meta property="og:site_name" content="Swap Ripper"><meta property="og:url" content="${origin}/">
 <meta property="og:title" content="Swap Ripper: payments for AI agents in any coin">
 <meta property="og:description" content="Your agent pays any bill in any crypto on 25+ chains. You approve with one tap. No account, no API key, and we never hold the money.">
-<meta property="og:image" content="https://raw.githubusercontent.com/swapripper/swap-ripper/main/assets/banner.png"><meta property="og:image:width" content="2560"><meta property="og:image:height" content="1280">
+<meta property="og:image" content="https://raw.githubusercontent.com/swapripper/swap-ripper/main/assets/banner.png"><meta property="og:image:width" content="1344"><meta property="og:image:height" content="756">
 <meta property="og:image:alt" content="Swap Ripper: money for AI agents, in any coin">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Swap Ripper: payments for AI agents in any coin">
 <meta name="twitter:description" content="Your agent pays any bill in any crypto. You approve with one tap. Non-custodial, no API key."><meta name="twitter:image" content="https://raw.githubusercontent.com/swapripper/swap-ripper/main/assets/banner.png">
@@ -5743,7 +5743,7 @@ summary{cursor:pointer;padding:12px 0;font-weight:600}details p{padding:0 0 14px
 table{width:100%;border-collapse:collapse;font-size:15px;margin-bottom:12px}td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}td:first-child{white-space:nowrap;width:1%}
 footer{padding:40px 0 60px;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
 footer a{color:var(--soft)}
-@media (max-width:900px){.hero{grid-template-columns:1fr;gap:22px;padding-top:12px}.paths{grid-template-columns:1fr}.path{border-right:0;border-bottom:1px solid var(--line)}.path:last-child{border-bottom:0}.facts{grid-template-columns:1fr}nav a:not(:last-child){display:none}}
+@media (max-width:900px){.hero{grid-template-columns:1fr;gap:22px;padding-top:12px}.paths{grid-template-columns:1fr}.path{border-right:0;border-bottom:1px solid var(--line)}.path:last-child{border-bottom:0}.facts{grid-template-columns:1fr}nav a:not(:first-child):not(:last-child){display:none}}
 @media (max-width:860px){.demo-grid{grid-template-columns:1fr;gap:14px}.demo-vis .rweb{min-height:0;flex:none}.demo-vis .rweb-svg{height:auto;max-height:220px}}
 ${ROUTE_WEB_CSS}
 ${HOLO_CARD_CSS}
@@ -5766,10 +5766,10 @@ ${HOLO_CARD_CSS}
 <div>
 <h1>Money for AI agents,<br>in any coin.</h1>
 <p class="lede">Your agent can pay for anything and get paid by anyone, across 25+ blockchains. You approve each payment with one tap. No account, no API key, and we never hold the money.</p>
+<div class="actions" style="margin-bottom:16px"><a class="btn go" href="/pay">Swap or send crypto →</a><a class="btn plain" href="#connect">Connect your AI agent</a></div>
 <div class="connect"><code id="mcpurl">${origin}/mcp</code><button class="btn go" id="copy" type="button">Copy</button></div>
 <div class="installs"><a class="btn inst" href="${esc(inst.cursor)}" target="_blank" rel="noopener">Add to Cursor</a><a class="btn inst" href="${esc(inst.vscode)}" target="_blank" rel="noopener">Install in VS Code</a><a class="btn inst" href="#connect">Claude and others</a></div>
 <p class="small"><b>Free to try:</b> every tool has a test mode, so you can run a whole payment with no wallet and no money. 10 core tools; <code>/mcp/full</code> shows all ${TOOLS.length}.</p>
-<div class="actions"><a class="btn go" href="/pay">Swap or send crypto →</a><a class="btn plain" href="/sell">Sell your API to agents</a><a class="btn plain" href="/limits">Set spending limits</a></div>
 </div>
 
 <div class="demo" aria-live="polite">
@@ -9189,13 +9189,14 @@ if (!C.to) {
         '<div><label>They receive (token &amp; chain)</label><select id="swrec">' + opts + '</select><input id="swreco" class="hide" placeholder="SYMBOL@chain, e.g. USDC@base" style="margin-top:8px"></div>' +
         '<div style="max-width:160px"><label id="swam-lbl">Amount (USDC)</label><input id="swam" value="5" placeholder="5"></div>' +
       '</div>' +
-      '<div class="qchips" aria-label="Quick amounts">' +
+      '<div class="qchips" id="swqchips" aria-label="Quick amounts">' +
         '<button type="button" class="qchip" data-a="5">$5</button><button type="button" class="qchip" data-a="10">$10</button><button type="button" class="qchip" data-a="25">$25</button><button type="button" class="qchip" data-a="50">$50</button>' +
       '</div>' +
       '<div class="field-hd"><label id="swto-lbl">Send to Base wallet (yours or someone else\\'s)</label><button type="button" class="wfill" id="swto-fill">Fill from wallet</button></div>' +
       '<input id="swto" placeholder="Paste address or tap Fill from wallet">' +
       '<label class="chkrow"><input type="checkbox" id="swtest"><span><b>Practice in test mode</b> (free, $0 real money — simulates the swap in 15s)</span></label>' +
       '<button id="swgo">Get deposit address →</button>' +
+      '<p class="muted center" style="margin:8px 0 0;font-size:12.5px">Free to check the exact price — nothing moves until you send from your wallet.</p>' +
       '<div id="swout"></div>' +
     '</div>' +
     '<div id="p-link" class="card accent' + (modeLink ? '' : ' hide') + '">' +
@@ -9225,9 +9226,12 @@ if (!C.to) {
   const curDst = () => swrec.value === "other" ? swreco.value.trim().split("@") : swrec.value.split("|");
   const syncLbls = () => {
     const [ps, pc] = curSrc(), [ts, tc] = curDst();
+    const isUsd = /^(USDC|USDT|DAI|USDS|USDE|PYUSD|FDUSD|USDCE)$/i.test(ts || "");
     swrfLbl.textContent = "Your " + (pc ? cn(pc) : "sending") + " wallet (refund safety net)";
     swtoLbl.textContent = "Send to " + (tc ? cn(tc) : "receiving") + " wallet (yours or someone else's)";
     swamLbl.textContent = "Amount (" + (ts || "token") + ")";
+    document.getElementById("swqchips").classList.toggle("hide", !isUsd);
+    swam.placeholder = isUsd ? "5" : "0.1";
   };
   swpw.onchange = () => { swpwo.classList.toggle("hide", swpw.value !== "other"); syncLbls(); };
   swrec.onchange = () => { swreco.classList.toggle("hide", swrec.value !== "other"); syncLbls(); };
@@ -9260,7 +9264,7 @@ if (!C.to) {
     '<input id="pwo" class="hide" placeholder="SYMBOL@chain, e.g. PEPE@eth" style="margin-top:8px">' +
     '<div class="field-hd"><label>Your refund address (on the chain you pay from)</label><button type="button" class="wfill" id="rf-fill">Fill from wallet</button></div>' +
     '<input id="rf" placeholder="Paste address or tap Fill from wallet">' +
-    '<button id="go">Get payment address</button><div id="out"></div></div>'));
+    '<button id="go">Get payment address</button><p class="muted center" style="margin:8px 0 0;font-size:12.5px">Free to check the exact price — nothing moves until you send from your wallet.</p><div id="out"></div></div>'));
   const pw = document.getElementById("pw"), pwo = document.getElementById("pwo"), rf = document.getElementById("rf");
   pw.onchange = () => pwo.classList.toggle("hide", pw.value !== "other");
   const curSrc = () => pw.value === "other" ? pwo.value.trim().split("@") : pw.value.split("|");
