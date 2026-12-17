@@ -5743,7 +5743,7 @@ summary{cursor:pointer;padding:12px 0;font-weight:600}details p{padding:0 0 14px
 table{width:100%;border-collapse:collapse;font-size:15px;margin-bottom:12px}td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}td:first-child{white-space:nowrap;width:1%}
 footer{padding:40px 0 60px;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
 footer a{color:var(--soft)}
-@media (max-width:900px){.hero{grid-template-columns:1fr;gap:22px;padding-top:12px}.paths{grid-template-columns:1fr}.path{border-right:0;border-bottom:1px solid var(--line)}.path:last-child{border-bottom:0}.facts{grid-template-columns:1fr}nav a:not(:first-child):not(:last-child){display:none}}
+@media (max-width:900px){.hero{grid-template-columns:1fr;gap:22px;padding-top:12px}.paths{grid-template-columns:1fr}.path{border-right:0;border-bottom:1px solid var(--line)}.path:last-child{border-bottom:0}.facts{grid-template-columns:1fr}.brand{white-space:nowrap}header.top nav{display:flex;align-items:center;gap:14px}nav a{margin-left:0;white-space:nowrap}nav a:not(:first-child):not(:last-child){display:none}}
 @media (max-width:860px){.demo-grid{grid-template-columns:1fr;gap:14px}.demo-vis .rweb{min-height:0;flex:none}.demo-vis .rweb-svg{height:auto;max-height:220px}}
 ${ROUTE_WEB_CSS}
 ${HOLO_CARD_CSS}
@@ -9017,7 +9017,7 @@ function payPage(origin, q) {
 .field-hd label{margin:0}
 .wfill{width:auto;margin:0;padding:5px 10px;font-size:12px;font-weight:600;border-radius:999px;background:var(--well);color:var(--brand);border:1px solid var(--line)}
 .wfill:hover{border-color:var(--brand)}
-.qchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.qchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.qchips.hide{display:none}
 .qchip{width:auto;margin:0;padding:5px 10px;font-size:12px;font-weight:600;border-radius:999px;background:var(--well);color:var(--soft);border:1px solid var(--line)}
 .qchip:hover{border-color:var(--brand);color:var(--ink)}
 .chkrow{display:flex;align-items:center;gap:9px;margin-top:14px;padding:10px 12px;border-radius:11px;background:var(--well);border:1px solid var(--line);font-size:13.5px;color:var(--ink);cursor:pointer}
