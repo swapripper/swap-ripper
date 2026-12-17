@@ -8969,7 +8969,7 @@ ${appTop("benchmark")}
 <div class="row stack2"><div class="mono" style="flex:1">${origin}/mcp</div><button type="button" class="sec" id="bmcp" style="width:auto;margin:0;flex:none">Copy MCP URL</button></div>
 <p class="muted" style="margin:12px 0 0">Machine-readable JSON feed: <a href="/api/benchmark">/api/benchmark</a> · <a href="/pay">Make a payment link</a> · <a href="/limits">Set agent spending limits</a></p>
 </div>
-<footer class="foot"><a href="/">Swap Ripper</a> · Benchmarks are live read-only quotes for informational comparison. Network prices and liquidity move constantly. <a href="/terms">Terms of Service</a></footer>
+<footer class="foot"><a href="/">Swap Ripper</a> · Benchmarks are live read-only quotes for informational comparison only — not financial advice, provided as-is with no guarantee of execution or accuracy. Network prices and liquidity move constantly. Third-party names belong to their respective owners. <a href="/terms">Terms of Service</a></footer>
 </div>
 <script>
 const e=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -9084,7 +9084,7 @@ ${appTop("verify")}
 <p class="sub">Anyone can verify a <code>pq_signature</code> offline using the published NIST FIPS 204 public key from <code>/.well-known/receipt-keys.json</code>.</p>
 <div id="keysbox"><p class="muted">Loading public keys…</p></div>
 </div>
-<footer class="foot"><a href="/">Swap Ripper</a> · <a href="/.well-known/receipt-keys.json">Receipt public keys (JSON)</a> · <a href="/benchmark">Live benchmark</a> · <a href="/terms">Terms of Service</a></footer>
+<footer class="foot"><a href="/">Swap Ripper</a> · Verification confirms a receipt matches Swap Ripper's signature when issued; it does not guarantee legal settlement, tax treatment, or seller delivery. Verify on-chain transaction hashes independently. Provided as-is under the <a href="/terms">Terms of Service</a>. · <a href="/.well-known/receipt-keys.json">Receipt public keys (JSON)</a> · <a href="/benchmark">Live benchmark</a></footer>
 </div>
 <script>
 const e=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
