@@ -5760,7 +5760,7 @@ ${HOLO_CARD_CSS}
 </style></head><body>
 <div class="wrap">
 <header class="top"><a class="brand" href="/"><img src="/icon.svg" alt="">Swap Ripper</a>
-<nav><a href="#how">How it works</a><a href="#connect">Connect</a><a href="#compare">Compare</a><a href="/benchmark">Benchmark</a><a href="/sell">Sell your API</a><a href="#partners">Partners</a><a href="https://github.com/swapripper/swap-ripper">GitHub</a></nav></header>
+<nav><a href="/pay">Swap / Pay</a><a href="#how">How it works</a><a href="#connect">Connect</a><a href="#compare">Compare</a><a href="/benchmark">Benchmark</a><a href="/sell">Sell your API</a><a href="#partners">Partners</a><a href="https://github.com/swapripper/swap-ripper">GitHub</a></nav></header>
 
 <div class="hero">
 <div>
@@ -5769,7 +5769,7 @@ ${HOLO_CARD_CSS}
 <div class="connect"><code id="mcpurl">${origin}/mcp</code><button class="btn go" id="copy" type="button">Copy</button></div>
 <div class="installs"><a class="btn inst" href="${esc(inst.cursor)}" target="_blank" rel="noopener">Add to Cursor</a><a class="btn inst" href="${esc(inst.vscode)}" target="_blank" rel="noopener">Install in VS Code</a><a class="btn inst" href="#connect">Claude and others</a></div>
 <p class="small"><b>Free to try:</b> every tool has a test mode, so you can run a whole payment with no wallet and no money. 10 core tools; <code>/mcp/full</code> shows all ${TOOLS.length}.</p>
-<div class="actions"><a class="btn plain" href="/sell">Sell your API to agents</a><a class="btn plain" href="/limits">Set spending limits</a></div>
+<div class="actions"><a class="btn go" href="/pay">Swap or send crypto →</a><a class="btn plain" href="/sell">Sell your API to agents</a><a class="btn plain" href="/limits">Set spending limits</a></div>
 </div>
 
 <div class="demo" aria-live="polite">
@@ -9004,40 +9004,246 @@ function payPage(origin, q) {
     amount: q.get("amount") || "", label: q.get("label") || "", ref: q.get("ref") || "", inv: /^inv_[a-z0-9]{12}$/.test(q.get("inv") || "") ? q.get("inv") : "", test: isTest, payWith: PAY_WITH, names: CHAIN_NAMES })
     .replace(/</g, "\\u003c");
   const builder = !q.get("to");
-  const title = builder ? "Create a crypto payment link" : `Pay ${esc(q.get("amount") || "")} ${esc(q.get("token") || "")}`.replace(/\s+/g, " ");
-  return `${appHead(`${title} · Swap Ripper`, "Pay with any crypto on any chain. The recipient gets exactly what they asked for. Non-custodial.", {
-    width: 520,
+  const title = builder ? "Swap or send any crypto" : `Pay ${esc(q.get("amount") || "")} ${esc(q.get("token") || "")}`.replace(/\s+/g, " ");
+  return `${appHead(`${title} · Swap Ripper`, "Swap or send any crypto across 25+ chains, or make a payment link. Non-custodial, no account needed.", {
+    width: 580,
     extraCss: `.row .mono{flex:1}.netpill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--soft);background:var(--well);border:1px solid var(--line);border-radius:999px;padding:4px 11px}
-#rf{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
+#rf,#swrf,#swto{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
 .kicker{margin:0 0 2px;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;font-weight:600;color:var(--soft)}
-${ROUTE_WEB_CSS}`,
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:14px;background:var(--card);border:1px solid var(--line);margin-bottom:16px}
+.seg button{margin:0;padding:10px 12px;border-radius:10px;background:transparent;color:var(--soft);font-size:14px;font-weight:600;box-shadow:none}
+.seg button.on{background:var(--brand);color:#fff}
+.field-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px}
+.field-hd label{margin:0}
+.wfill{width:auto;margin:0;padding:5px 10px;font-size:12px;font-weight:600;border-radius:999px;background:var(--well);color:var(--brand);border:1px solid var(--line)}
+.wfill:hover{border-color:var(--brand)}
+.qchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.qchip{width:auto;margin:0;padding:5px 10px;font-size:12px;font-weight:600;border-radius:999px;background:var(--well);color:var(--soft);border:1px solid var(--line)}
+.qchip:hover{border-color:var(--brand);color:var(--ink)}
+.chkrow{display:flex;align-items:center;gap:9px;margin-top:14px;padding:10px 12px;border-radius:11px;background:var(--well);border:1px solid var(--line);font-size:13.5px;color:var(--ink);cursor:pointer}
+.chkrow input{width:auto;margin:0;flex:none;accent-color:var(--brand)}
+.guide{margin-top:14px;display:grid;gap:10px}
+.gstep{display:flex;gap:11px;align-items:flex-start;padding:12px 13px;border-radius:13px;background:var(--well);border:1px solid var(--line)}
+.gnum{flex:none;width:24px;height:24px;border-radius:999px;background:var(--brand);color:#fff;font:700 13px/24px "Bricolage Grotesque",sans-serif;text-align:center}
+.gstep-b{flex:1;min-width:0;font-size:14px}
+.gstep-b code{display:block;margin-top:6px;text-align:left;word-break:break-all}
+${ROUTE_WEB_CSS}
+${HOLO_CARD_CSS}`,
   })}
 ${appTop("pay", builder ? "" : "Non-custodial checkout")}
 ${isTest ? '<div class="warn bad"><b>Test payment link.</b> Don\'t send real funds: this runs in test mode and completes automatically in ~15 seconds.</div>' : ""}
 ${builder ? "" : '<div class="warn">This payment request was created by someone else. Swap Ripper doesn\'t check who they are or what they\'re selling. Only pay people you trust.</div>'}
 <div id="app"></div>
-<footer class="foot">Powered by <a href="/">Swap Ripper</a> on NEAR Intents &amp; Relay · Non-custodial software, provided as-is: funds go straight to the recipient. If a swap can't complete, the network refunds you automatically; crypto sent to a wrong address can't be recovered. <a href="/terms">Terms of Service</a>.${builder ? "" : ` Get paid in any coin too: <a href="/pay">make your own payment link</a>, free.`}</footer>
+<footer class="foot">Powered by <a href="/">Swap Ripper</a> on NEAR Intents &amp; Relay · Non-custodial software, provided as-is: funds go straight to the recipient. If a swap can't complete, the network refunds you automatically; crypto sent to a wrong address can't be recovered. <a href="/terms">Terms of Service</a>.${builder ? "" : ` Get paid in any coin too: <a href="/pay?mode=link">make your own payment link</a>, free.`}</footer>
 </div>
 <script>
+${HOLO_CARD_JS}
 const C = ${cfgJson};
 const $ = (h) => { const d = document.createElement("div"); d.innerHTML = h; return d.firstElementChild; };
 const app = document.getElementById("app");
 const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const copyBtn = (v) => '<button type="button" class="copy" data-v="' + e(v) + '">Copy</button>';
-document.addEventListener("click", (ev) => { const b = ev.target.closest(".copy"); if (b) { navigator.clipboard.writeText(b.dataset.v); b.textContent = "Copied ✓"; setTimeout(() => b.textContent = "Copy", 1500); } });
+const copyBtn = (v, lbl = "Copy") => '<button type="button" class="copy" data-v="' + e(v) + '" data-lbl="' + e(lbl) + '">' + e(lbl) + '</button>';
+document.addEventListener("click", (ev) => { const b = ev.target.closest(".copy"); if (b) { navigator.clipboard.writeText(b.dataset.v); b.textContent = "Copied ✓"; setTimeout(() => b.textContent = b.dataset.lbl || "Copy", 1500); } });
 const cn = (ch) => (C.names && C.names[ch]) || ch;
 const opts = C.payWith.map(([s, ch]) => '<option value="' + s + '|' + ch + '">' + s + ' on ' + cn(ch) + '</option>').join("") + '<option value="other">Other…</option>';
+const EVM_CH = { base: 1, eth: 1, ethereum: 1, arb: 1, arbitrum: 1, op: 1, optimism: 1, pol: 1, polygon: 1, bsc: 1, avax: 1, gnosis: 1, bera: 1 };
+const walletHint = (ch) => {
+  const c = String(ch || "").toLowerCase();
+  if (c === "sol" || c === "solana") return "Phantom or Solflare";
+  if (EVM_CH[c]) return "MetaMask, Coinbase Wallet, or Phantom";
+  return cn(ch) + " wallet";
+};
+const flashTip = (btn, msg) => { const old = btn.dataset.orig || btn.textContent; btn.dataset.orig = old; btn.textContent = msg; setTimeout(() => btn.textContent = old, 1800); };
+async function fillFromWallet(chain, inputEl, btnEl) {
+  const c = String(chain || "").trim().toLowerCase();
+  btnEl.disabled = true;
+  try {
+    if (c === "sol" || c === "solana") {
+      const sp = (window.phantom && window.phantom.solana) || window.solana;
+      if (!sp || !sp.connect) { flashTip(btnEl, "Phantom not found"); return; }
+      const resp = await sp.connect();
+      const addr = (resp && resp.publicKey ? resp.publicKey.toString() : "") || (sp.publicKey ? sp.publicKey.toString() : "");
+      if (addr) { inputEl.value = addr; flashTip(btnEl, "Filled ✓"); }
+      return;
+    }
+    if (EVM_CH[c]) {
+      const ep = window.ethereum || (window.phantom && window.phantom.ethereum);
+      if (!ep || !ep.request) { flashTip(btnEl, "No wallet found"); return; }
+      const accts = await ep.request({ method: "eth_requestAccounts" });
+      if (accts && accts[0]) { inputEl.value = accts[0]; flashTip(btnEl, "Filled ✓"); }
+      return;
+    }
+    flashTip(btnEl, "Paste address manually");
+  } catch {
+    flashTip(btnEl, "Cancelled");
+  } finally {
+    btnEl.disabled = false;
+  }
+}
+const payWebHtml = (src, srcSub, hubSub, dst, dstSub) =>
+  '<div class="rweb" id="pweb" data-state="waiting">' +
+  '<div class="rweb-top"><span class="rweb-title"><span class="rweb-pulse"></span>Cross-Chain Routing Web</span><span class="rweb-badge" id="pweb-b">AWAITING DEPOSIT</span></div>' +
+  '<svg class="rweb-svg" viewBox="0 0 460 156" role="img" aria-label="Live cross-chain payment routing web">' +
+  '<defs><linearGradient id="rw-gp" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#38BDF8"/><stop offset="50%" stop-color="#2DD4BF"/><stop offset="100%" stop-color="#818CF8"/></linearGradient>' +
+  '<radialGradient id="rw-glp" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#2DD4BF" stop-opacity=".28"/><stop offset="100%" stop-color="#2DD4BF" stop-opacity="0"/></radialGradient></defs>' +
+  '<circle cx="230" cy="78" r="66" fill="url(#rw-glp)"/><circle class="rweb-ring" cx="230" cy="78" r="46"/><circle class="rweb-ring" cx="230" cy="78" r="76"/>' +
+  '<g class="rweb-mesh"><line x1="28" y1="22" x2="64" y2="54"/><line x1="28" y1="22" x2="134" y2="24"/><line x1="134" y1="24" x2="166" y2="20"/><line x1="166" y1="20" x2="192" y2="20"/><line x1="134" y1="24" x2="184" y2="62"/><line x1="268" y1="20" x2="294" y2="20"/><line x1="294" y1="20" x2="328" y2="24"/><line x1="328" y1="24" x2="432" y2="22"/><line x1="432" y1="22" x2="396" y2="54"/><line x1="328" y1="24" x2="276" y2="62"/><line x1="28" y1="136" x2="64" y2="102"/><line x1="28" y1="136" x2="134" y2="134"/><line x1="134" y1="134" x2="168" y2="138"/><line x1="168" y1="138" x2="198" y2="134"/><line x1="134" y1="134" x2="184" y2="94"/><line x1="262" y1="134" x2="294" y2="138"/><line x1="294" y1="138" x2="328" y2="134"/><line x1="328" y1="134" x2="432" y2="136"/><line x1="432" y1="136" x2="396" y2="102"/><line x1="328" y1="134" x2="276" y2="94"/></g>' +
+  '<line class="rweb-spoke" x1="230" y1="30" x2="230" y2="52"/><line class="rweb-spoke" x1="230" y1="104" x2="230" y2="124"/>' +
+  '<path class="rweb-echo" d="M 118 82 C 142 114, 162 114, 184 82"/><path class="rweb-echo" d="M 276 82 C 298 114, 318 114, 342 82"/>' +
+  '<path id="rw-p1" class="rweb-flow" stroke="url(#rw-gp)" d="M 118 76 C 142 42, 162 42, 184 74"/>' +
+  '<path id="rw-p2" class="rweb-flow" stroke="url(#rw-gp)" d="M 276 74 C 298 42, 318 42, 342 76"/>' +
+  '<circle class="rweb-pkt" r="3.4" fill="#38BDF8"><animateMotion dur="2.1s" repeatCount="indefinite"><mpath href="#rw-p1"/></animateMotion></circle>' +
+  '<circle class="rweb-pkt" r="3.4" fill="#2DD4BF"><animateMotion dur="2.1s" begin="1.05s" repeatCount="indefinite"><mpath href="#rw-p2"/></animateMotion></circle>' +
+  '<circle class="rweb-burst" cx="230" cy="78" r="32"/>' +
+  '<g><circle class="rweb-orb" cx="28" cy="22" r="2.3"/><text class="rweb-olbl" x="28" y="15">TRX</text><circle class="rweb-orb" cx="134" cy="24" r="2.5"/><text class="rweb-olbl" x="134" y="16">ETH</text><circle class="rweb-orb" cx="166" cy="20" r="2.2"/><text class="rweb-olbl" x="166" y="12">POL</text><circle class="rweb-orb" cx="294" cy="20" r="2.2"/><text class="rweb-olbl" x="294" y="12">ARB</text><circle class="rweb-orb" cx="328" cy="24" r="2.5"/><text class="rweb-olbl" x="328" y="16">SUI</text><circle class="rweb-orb" cx="432" cy="22" r="2.3"/><text class="rweb-olbl" x="432" y="15">TON</text><circle class="rweb-orb" cx="28" cy="136" r="2.3"/><text class="rweb-olbl" x="28" y="149">BSC</text><circle class="rweb-orb" cx="134" cy="134" r="2.5"/><text class="rweb-olbl" x="134" y="148">BTC</text><circle class="rweb-orb" cx="168" cy="138" r="2.2"/><text class="rweb-olbl" x="168" y="151">AVAX</text><circle class="rweb-orb" cx="294" cy="138" r="2.2"/><text class="rweb-olbl" x="294" y="151">NEAR</text><circle class="rweb-orb" cx="328" cy="134" r="2.5"/><text class="rweb-olbl" x="328" y="148">OP</text><circle class="rweb-orb" cx="432" cy="136" r="2.3"/><text class="rweb-olbl" x="432" y="149">ZEC</text></g>' +
+  '<rect class="rweb-subpill" x="190" y="11" width="80" height="19" rx="9.5"/><text class="rweb-k" x="230" y="23">NEAR INTENTS</text>' +
+  '<rect class="rweb-subpill" x="197" y="124" width="66" height="19" rx="9.5"/><text class="rweb-k" x="230" y="136">RELAY v3</text>' +
+  '<rect class="rweb-node" x="10" y="54" width="108" height="48" rx="12"/><text class="rweb-k" x="64" y="67">FROM</text><text class="rweb-v" x="64" y="82">' + e(src) + '</text><text class="rweb-s" x="64" y="95">' + e(srcSub) + '</text>' +
+  '<rect class="rweb-hub" x="184" y="52" width="92" height="52" rx="14"/><text class="rweb-k" x="230" y="67" style="fill:#5EEAD4">SWAP RIPPER</text><text class="rweb-v" x="230" y="81" style="font-size:10px">ZERO-CUSTODY</text><text class="rweb-s" x="230" y="95" style="fill:#A5B4FC">' + e(hubSub) + '</text>' +
+  '<rect class="rweb-node rweb-node-dst" x="342" y="54" width="108" height="48" rx="12"/><text class="rweb-k" x="396" y="67">DELIVER</text><text class="rweb-v" x="396" y="82">' + e(dst) + '</text><text class="rweb-s" x="396" y="95" style="fill:#5EEAD4">' + e(dstSub) + '</text>' +
+  '</svg></div>';
+async function runPayQuote({ token, chain, amount, payWithToken, payWithChain, recipient, refundAddress, isTestMode, outEl, triggerBtn }) {
+  if (!amount) { outEl.innerHTML = '<p class="err" style="margin-top:12px">Enter an amount.</p>'; return; }
+  if (!payWithToken || !payWithChain) { outEl.innerHTML = '<p class="err" style="margin-top:12px">Pick which coin to pay with.</p>'; return; }
+  if (!token || !chain) { outEl.innerHTML = '<p class="err" style="margin-top:12px">Pick which coin to receive.</p>'; return; }
+  if (!recipient) { outEl.innerHTML = '<p class="err" style="margin-top:12px">Enter the destination wallet address (or tap Fill from wallet).</p>'; return; }
+  if (!refundAddress) { outEl.innerHTML = '<p class="err" style="margin-top:12px">Enter your refund wallet address (or tap Fill from wallet).</p>'; return; }
+  triggerBtn.disabled = true; outEl.innerHTML = '<p class="muted" style="margin-top:12px">Finding the best price across networks…</p>';
+  const body = { token, chain, amount_out: amount, pay_with_token: payWithToken, pay_with_chain: payWithChain, recipient, refund_address: refundAddress };
+  if (C.ref) body.referrer = C.ref;
+  if (C.inv) body.invoice = C.inv;
+  if (C.test) body.test = true;
+  if (isTestMode) body.test = true;
+  let j;
+  try { const r = await fetch("/api/pay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); j = await r.json(); }
+  catch { j = { error: "Couldn't reach the server. Try again." }; }
+  triggerBtn.disabled = false;
+  if (j.error) { outEl.innerHTML = '<p class="err" style="margin-top:12px">' + e(j.error) + '</p>'; return; }
+  triggerBtn.classList.add("hide");
+  const depChain = cn(j.deposit_chain || payWithChain);
+  const sendSym = (j.send_token && j.send_token.symbol) || payWithToken;
+  outEl.innerHTML = (j.test ? '<div class="warn bad" style="margin-top:14px"><b>TEST MODE:</b> do not send real funds. This test payment completes automatically in ~15s.</div>' : '') +
+    payWebHtml(sendSym, depChain, j.route === "fast" ? "Relay · ~1s" : (j.test ? "Test mode" : "NEAR Intents"), amount + " " + token, cn(chain)) +
+    '<div class="guide">' +
+      '<div class="gstep"><div class="gnum">1</div><div class="gstep-b">Open <b>' + e(walletHint(j.deposit_chain || payWithChain)) + '</b> and tap <b>Send</b> (' + e(depChain) + ' network).</div></div>' +
+      '<div class="gstep"><div class="gnum">2</div><div class="gstep-b"><div class="row" style="justify-content:space-between"><b>Paste this one-time address</b>' + copyBtn(j.deposit_address, "Copy address") + '</div><code>' + e(j.deposit_address) + '</code></div></div>' +
+      '<div class="gstep"><div class="gnum">3</div><div class="gstep-b"><div class="row" style="justify-content:space-between"><span>Send <b>exactly ' + e(j.send_exactly) + ' ' + e(sendSym) + '</b></span>' + copyBtn(j.send_exactly, "Copy amount") + '</div></div></div>' +
+      (j.deposit_memo ? '<div class="gstep"><div class="gnum">!</div><div class="gstep-b"><div class="row" style="justify-content:space-between"><b>Include required memo</b>' + copyBtn(j.deposit_memo, "Copy memo") + '</div><code>' + e(j.deposit_memo) + '</code></div></div>' : '') +
+    '</div>' +
+    '<p class="muted" style="margin-top:10px">' + (j.deadline && Number.isFinite(Date.parse(j.deadline)) ? 'Send before ' + e(new Date(j.deadline).toLocaleString()) + '. ' : '') + 'Recipient receives exactly <b>' + e(amount) + ' ' + e(token) + '</b> on <b>' + e(cn(chain)) + '</b>.</p>' +
+    '<div class="row stack2" style="margin-top:10px">' +
+      (j.wallet_link ? '<a class="btn sec" style="flex:1;margin:0;text-align:center" href="' + e(j.wallet_link) + '" target="_blank" rel="noopener">On a phone? Open QR code &amp; wallet app →</a>' : '') +
+      '<button type="button" class="sec" id="rstbtn" style="width:auto;margin:0">Start over</button>' +
+    '</div>' +
+    '<div id="st" class="statusline"><span class="dot"></span><span>Waiting for your payment…</span></div>' +
+    '<div id="pholo"></div>';
+  outEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  const st = document.getElementById("st");
+  let alive = true, timer = null;
+  document.getElementById("rstbtn").onclick = () => { alive = false; if (timer) clearTimeout(timer); outEl.innerHTML = ""; triggerBtn.classList.remove("hide"); };
+  const rw = (ws, b) => { const w = document.getElementById("pweb"); if (w) { w.dataset.state = ws; const lb = document.getElementById("pweb-b"); if (lb) lb.textContent = b; } };
+  const poll = async () => {
+    if (!alive) return;
+    try {
+      const s = await (await fetch("/api/status?" + new URLSearchParams({ deposit_address: j.deposit_address, deposit_memo: j.deposit_memo || "", route: j.route || "", wait_seconds: 20 }))).json();
+      if (!alive) return;
+      if (s.status === "SUCCESS") {
+        rw("paid", "PAID");
+        st.innerHTML = '<span class="ok">✅ Paid! The recipient received ' + e(amount) + ' ' + e(token) + '.</span>';
+        try {
+          const rr = await (await fetch("/api/receipt?" + new URLSearchParams({ deposit_address: j.deposit_address, quantum_safe: "true" }))).json();
+          if (alive && rr.receipt && rr.signature) {
+            const vb = { receipt: rr.receipt, signature: rr.signature };
+            if (rr.pq_signature) vb.pq_signature = rr.pq_signature;
+            const vr = await (await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(vb) })).json();
+            if (alive && vr.valid) rw("paid", vr.pq_signature_valid ? "✓ VERIFIED · ML-DSA-44" : "✓ VERIFIED");
+            if (alive && window.__renderHolo) window.__renderHolo(document.getElementById("pholo"), { res: vr, receipt: rr.receipt, signature: rr.signature, pq_signature: rr.pq_signature, showVerifyLink: true });
+          }
+        } catch {}
+        return;
+      }
+      if (s.status === "REFUNDED" || s.status === "FAILED") { rw("error", s.status || "FAILED"); st.innerHTML = '<span class="err">' + e(s.meaning) + '</span>'; return; }
+      if (s.status === "PROCESSING" || s.status === "KNOWN_DEPOSIT_TX") { rw("delivering", "DELIVERING"); st.innerHTML = '<span class="dot"></span><span>Payment received, delivering…</span>'; }
+      if (s.status === "INCOMPLETE_DEPOSIT") { rw("waiting", "INCOMPLETE DEPOSIT"); st.textContent = "⚠️ " + s.meaning; }
+    } catch {}
+    if (alive) timer = setTimeout(poll, 3000);
+  };
+  poll();
+}
 
 if (!C.to) {
-  app.append($('<div class="card accent"><h1>Get paid in any crypto</h1><p class="sub">Make a link. Your customer pays with whatever coin they have, and you receive exactly the token you want.</p>' +
-    '<div class="row stack2"><div><label>Receive token</label><input id="t" value="USDC"></div><div><label>Receive on chain</label><input id="ch" value="base"></div></div>' +
-    '<label>Your address on that chain</label><input id="to" placeholder="0x... / your wallet address">' +
-    '<label>Amount (optional, leave empty to let the payer choose)</label><input id="am" placeholder="50">' +
-    '<label>Note shown to payer (optional)</label><input id="lb" placeholder="Invoice #12">' +
-    '<button id="mk">Create payment link</button><div id="out"></div></div>'));
+  const modeLink = new URLSearchParams(location.search).get("mode") === "link";
+  app.append($('<div>' +
+    '<div class="seg" role="tablist">' +
+      '<button type="button" id="m-swap" class="' + (modeLink ? '' : 'on') + '" role="tab">Swap / Send crypto</button>' +
+      '<button type="button" id="m-link" class="' + (modeLink ? 'on' : '') + '" role="tab">Create a payment link</button>' +
+    '</div>' +
+    '<div id="p-swap" class="card accent' + (modeLink ? ' hide' : '') + '">' +
+      '<h1 style="font-size:26px">Swap or send any crypto</h1>' +
+      '<p class="sub">Pick what you have and what should arrive. We find the best route and show a 3-step send checklist — we never hold your money.</p>' +
+      '<label>You pay with</label><select id="swpw">' + opts + '</select>' +
+      '<input id="swpwo" class="hide" placeholder="SYMBOL@chain, e.g. PEPE@eth" style="margin-top:8px">' +
+      '<div class="field-hd"><label id="swrf-lbl">Your Solana wallet (refund safety net)</label><button type="button" class="wfill" id="swrf-fill">Fill from wallet</button></div>' +
+      '<input id="swrf" placeholder="Paste address or tap Fill from wallet">' +
+      '<div class="row stack2" style="margin-top:2px">' +
+        '<div><label>They receive (token &amp; chain)</label><select id="swrec">' + opts + '</select><input id="swreco" class="hide" placeholder="SYMBOL@chain, e.g. USDC@base" style="margin-top:8px"></div>' +
+        '<div style="max-width:160px"><label id="swam-lbl">Amount (USDC)</label><input id="swam" value="5" placeholder="5"></div>' +
+      '</div>' +
+      '<div class="qchips" aria-label="Quick amounts">' +
+        '<button type="button" class="qchip" data-a="5">$5</button><button type="button" class="qchip" data-a="10">$10</button><button type="button" class="qchip" data-a="25">$25</button><button type="button" class="qchip" data-a="50">$50</button>' +
+      '</div>' +
+      '<div class="field-hd"><label id="swto-lbl">Send to Base wallet (yours or someone else\\'s)</label><button type="button" class="wfill" id="swto-fill">Fill from wallet</button></div>' +
+      '<input id="swto" placeholder="Paste address or tap Fill from wallet">' +
+      '<label class="chkrow"><input type="checkbox" id="swtest"><span><b>Practice in test mode</b> (free, $0 real money — simulates the swap in 15s)</span></label>' +
+      '<button id="swgo">Get deposit address →</button>' +
+      '<div id="swout"></div>' +
+    '</div>' +
+    '<div id="p-link" class="card accent' + (modeLink ? '' : ' hide') + '">' +
+      '<h1 style="font-size:26px">Get paid in any crypto</h1><p class="sub">Make a link. Your customer pays with whatever coin they have, and you receive exactly the token you want.</p>' +
+      '<div class="row stack2"><div><label>Receive token</label><input id="t" value="USDC"></div><div><label>Receive on chain</label><input id="ch" value="base"></div></div>' +
+      '<label>Your address on that chain</label><input id="to" placeholder="0x... / your wallet address">' +
+      '<label>Amount (optional, leave empty to let the payer choose)</label><input id="am" placeholder="50">' +
+      '<label>Note shown to payer (optional)</label><input id="lb" placeholder="Invoice #12">' +
+      '<button id="mk">Create payment link</button><div id="out"></div>' +
+    '</div>' +
+  '</div>'));
+
+  const ms = document.getElementById("m-swap"), ml = document.getElementById("m-link");
+  const psBox = document.getElementById("p-swap"), plBox = document.getElementById("p-link");
+  const setMode = (lnk) => {
+    ms.classList.toggle("on", !lnk); ml.classList.toggle("on", lnk);
+    psBox.classList.toggle("hide", lnk); plBox.classList.toggle("hide", !lnk);
+  };
+  ms.onclick = () => setMode(false); ml.onclick = () => setMode(true);
+
+  const swpw = document.getElementById("swpw"), swpwo = document.getElementById("swpwo");
+  const swrec = document.getElementById("swrec"), swreco = document.getElementById("swreco");
+  const swrf = document.getElementById("swrf"), swto = document.getElementById("swto");
+  const swam = document.getElementById("swam"), swrfLbl = document.getElementById("swrf-lbl"), swtoLbl = document.getElementById("swto-lbl"), swamLbl = document.getElementById("swam-lbl");
+  swpw.value = "SOL|sol"; swrec.value = "USDC|base";
+  const curSrc = () => swpw.value === "other" ? swpwo.value.trim().split("@") : swpw.value.split("|");
+  const curDst = () => swrec.value === "other" ? swreco.value.trim().split("@") : swrec.value.split("|");
+  const syncLbls = () => {
+    const [ps, pc] = curSrc(), [ts, tc] = curDst();
+    swrfLbl.textContent = "Your " + (pc ? cn(pc) : "sending") + " wallet (refund safety net)";
+    swtoLbl.textContent = "Send to " + (tc ? cn(tc) : "receiving") + " wallet (yours or someone else's)";
+    swamLbl.textContent = "Amount (" + (ts || "token") + ")";
+  };
+  swpw.onchange = () => { swpwo.classList.toggle("hide", swpw.value !== "other"); syncLbls(); };
+  swrec.onchange = () => { swreco.classList.toggle("hide", swrec.value !== "other"); syncLbls(); };
+  swpwo.oninput = syncLbls; swreco.oninput = syncLbls; syncLbls();
+
+  document.querySelectorAll(".qchip").forEach((b) => { b.onclick = () => { swam.value = b.dataset.a; }; });
+  document.getElementById("swrf-fill").onclick = (ev) => fillFromWallet(curSrc()[1], swrf, ev.target);
+  document.getElementById("swto-fill").onclick = (ev) => fillFromWallet(curDst()[1], swto, ev.target);
+  document.getElementById("swgo").onclick = () => {
+    const [ps, pc] = curSrc(), [ts, tc] = curDst();
+    runPayQuote({ token: ts, chain: tc, amount: swam.value.trim(), payWithToken: ps, payWithChain: pc, recipient: swto.value.trim(), refundAddress: swrf.value.trim(), isTestMode: document.getElementById("swtest").checked, outEl: document.getElementById("swout"), triggerBtn: document.getElementById("swgo") });
+  };
+
   document.getElementById("mk").onclick = async () => {
     const out = document.getElementById("out"); out.innerHTML = '<p class="muted" style="margin-top:12px">Creating…</p>';
-    const body = { token: t.value, chain: ch.value, recipient: to.value.trim(), amount: am.value.trim(), label: lb.value.trim() };
+    const body = { token: document.getElementById("t").value, chain: document.getElementById("ch").value, recipient: document.getElementById("to").value.trim(), amount: document.getElementById("am").value.trim(), label: document.getElementById("lb").value.trim() };
     let j;
     try { const r = await fetch("/api/link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); j = await r.json(); }
     catch { j = { error: "Couldn't reach the server. Try again." }; }
@@ -9052,72 +9258,17 @@ if (!C.to) {
     (C.amount ? '' : '<label>Amount of ' + e(C.token) + ' to send</label><input id="am" placeholder="25">') +
     '<label>Pay with</label><select id="pw">' + opts + '</select>' +
     '<input id="pwo" class="hide" placeholder="SYMBOL@chain, e.g. PEPE@eth" style="margin-top:8px">' +
-    '<label>Your refund address (on the chain you pay from)</label><input id="rf" placeholder="Only used if the payment can\\'t complete">' +
+    '<div class="field-hd"><label>Your refund address (on the chain you pay from)</label><button type="button" class="wfill" id="rf-fill">Fill from wallet</button></div>' +
+    '<input id="rf" placeholder="Paste address or tap Fill from wallet">' +
     '<button id="go">Get payment address</button><div id="out"></div></div>'));
+  const pw = document.getElementById("pw"), pwo = document.getElementById("pwo"), rf = document.getElementById("rf");
   pw.onchange = () => pwo.classList.toggle("hide", pw.value !== "other");
-  document.getElementById("go").onclick = async () => {
-    const out = document.getElementById("out"), btn = document.getElementById("go");
-    let [ps, pc] = pw.value === "other" ? pwo.value.split("@") : pw.value.split("|");
-    const amount = C.amount || (document.getElementById("am") || {}).value;
-    if (!amount) { out.innerHTML = '<p class="err" style="margin-top:12px">Enter an amount.</p>'; return; }
-    btn.disabled = true; out.innerHTML = '<p class="muted" style="margin-top:12px">Finding the best price across networks…</p>';
-    const body = { token: C.token, chain: C.chain, amount_out: amount, pay_with_token: ps, pay_with_chain: pc, recipient: C.to, refund_address: rf.value.trim() };
-    if (C.ref) body.referrer = C.ref;
-    if (C.inv) body.invoice = C.inv;
-    if (C.test) body.test = true;
-    let j;
-    try { const r = await fetch("/api/pay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); j = await r.json(); }
-    catch { j = { error: "Couldn't reach the server. Try again." }; }
-    btn.disabled = false;
-    if (j.error) { out.innerHTML = '<p class="err" style="margin-top:12px">' + e(j.error) + '</p>'; return; }
-    btn.classList.add("hide");
-    const payWebHtml = (src, srcSub, hubSub, dst, dstSub) =>
-      '<div class="rweb" id="pweb" data-state="waiting">' +
-      '<div class="rweb-top"><span class="rweb-title"><span class="rweb-pulse"></span>Cross-Chain Routing Web</span><span class="rweb-badge" id="pweb-b">AWAITING DEPOSIT</span></div>' +
-      '<svg class="rweb-svg" viewBox="0 0 460 156" role="img" aria-label="Live cross-chain payment routing web">' +
-      '<defs><linearGradient id="rw-gp" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#38BDF8"/><stop offset="50%" stop-color="#2DD4BF"/><stop offset="100%" stop-color="#818CF8"/></linearGradient>' +
-      '<radialGradient id="rw-glp" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#2DD4BF" stop-opacity=".28"/><stop offset="100%" stop-color="#2DD4BF" stop-opacity="0"/></radialGradient></defs>' +
-      '<circle cx="230" cy="78" r="66" fill="url(#rw-glp)"/><circle class="rweb-ring" cx="230" cy="78" r="46"/><circle class="rweb-ring" cx="230" cy="78" r="76"/>' +
-      '<g class="rweb-mesh"><line x1="28" y1="22" x2="64" y2="54"/><line x1="28" y1="22" x2="134" y2="24"/><line x1="134" y1="24" x2="166" y2="20"/><line x1="166" y1="20" x2="192" y2="20"/><line x1="134" y1="24" x2="184" y2="62"/><line x1="268" y1="20" x2="294" y2="20"/><line x1="294" y1="20" x2="328" y2="24"/><line x1="328" y1="24" x2="432" y2="22"/><line x1="432" y1="22" x2="396" y2="54"/><line x1="328" y1="24" x2="276" y2="62"/><line x1="28" y1="136" x2="64" y2="102"/><line x1="28" y1="136" x2="134" y2="134"/><line x1="134" y1="134" x2="168" y2="138"/><line x1="168" y1="138" x2="198" y2="134"/><line x1="134" y1="134" x2="184" y2="94"/><line x1="262" y1="134" x2="294" y2="138"/><line x1="294" y1="138" x2="328" y2="134"/><line x1="328" y1="134" x2="432" y2="136"/><line x1="432" y1="136" x2="396" y2="102"/><line x1="328" y1="134" x2="276" y2="94"/></g>' +
-      '<line class="rweb-spoke" x1="230" y1="30" x2="230" y2="52"/><line class="rweb-spoke" x1="230" y1="104" x2="230" y2="124"/>' +
-      '<path class="rweb-echo" d="M 118 82 C 142 114, 162 114, 184 82"/><path class="rweb-echo" d="M 276 82 C 298 114, 318 114, 342 82"/>' +
-      '<path id="rw-p1" class="rweb-flow" stroke="url(#rw-gp)" d="M 118 76 C 142 42, 162 42, 184 74"/>' +
-      '<path id="rw-p2" class="rweb-flow" stroke="url(#rw-gp)" d="M 276 74 C 298 42, 318 42, 342 76"/>' +
-      '<circle class="rweb-pkt" r="3.4" fill="#38BDF8"><animateMotion dur="2.1s" repeatCount="indefinite"><mpath href="#rw-p1"/></animateMotion></circle>' +
-      '<circle class="rweb-pkt" r="3.4" fill="#2DD4BF"><animateMotion dur="2.1s" begin="1.05s" repeatCount="indefinite"><mpath href="#rw-p2"/></animateMotion></circle>' +
-      '<circle class="rweb-burst" cx="230" cy="78" r="32"/>' +
-      '<g><circle class="rweb-orb" cx="28" cy="22" r="2.3"/><text class="rweb-olbl" x="28" y="15">TRX</text><circle class="rweb-orb" cx="134" cy="24" r="2.5"/><text class="rweb-olbl" x="134" y="16">ETH</text><circle class="rweb-orb" cx="166" cy="20" r="2.2"/><text class="rweb-olbl" x="166" y="12">POL</text><circle class="rweb-orb" cx="294" cy="20" r="2.2"/><text class="rweb-olbl" x="294" y="12">ARB</text><circle class="rweb-orb" cx="328" cy="24" r="2.5"/><text class="rweb-olbl" x="328" y="16">SUI</text><circle class="rweb-orb" cx="432" cy="22" r="2.3"/><text class="rweb-olbl" x="432" y="15">TON</text><circle class="rweb-orb" cx="28" cy="136" r="2.3"/><text class="rweb-olbl" x="28" y="149">BSC</text><circle class="rweb-orb" cx="134" cy="134" r="2.5"/><text class="rweb-olbl" x="134" y="148">BTC</text><circle class="rweb-orb" cx="168" cy="138" r="2.2"/><text class="rweb-olbl" x="168" y="151">AVAX</text><circle class="rweb-orb" cx="294" cy="138" r="2.2"/><text class="rweb-olbl" x="294" y="151">NEAR</text><circle class="rweb-orb" cx="328" cy="134" r="2.5"/><text class="rweb-olbl" x="328" y="148">OP</text><circle class="rweb-orb" cx="432" cy="136" r="2.3"/><text class="rweb-olbl" x="432" y="149">ZEC</text></g>' +
-      '<rect class="rweb-subpill" x="190" y="11" width="80" height="19" rx="9.5"/><text class="rweb-k" x="230" y="23">NEAR INTENTS</text>' +
-      '<rect class="rweb-subpill" x="197" y="124" width="66" height="19" rx="9.5"/><text class="rweb-k" x="230" y="136">RELAY v3</text>' +
-      '<rect class="rweb-node" x="10" y="54" width="108" height="48" rx="12"/><text class="rweb-k" x="64" y="67">FROM</text><text class="rweb-v" x="64" y="82">' + e(src) + '</text><text class="rweb-s" x="64" y="95">' + e(srcSub) + '</text>' +
-      '<rect class="rweb-hub" x="184" y="52" width="92" height="52" rx="14"/><text class="rweb-k" x="230" y="67" style="fill:#5EEAD4">SWAP RIPPER</text><text class="rweb-v" x="230" y="81" style="font-size:10px">ZERO-CUSTODY</text><text class="rweb-s" x="230" y="95" style="fill:#A5B4FC">' + e(hubSub) + '</text>' +
-      '<rect class="rweb-node rweb-node-dst" x="342" y="54" width="108" height="48" rx="12"/><text class="rweb-k" x="396" y="67">DELIVER</text><text class="rweb-v" x="396" y="82">' + e(dst) + '</text><text class="rweb-s" x="396" y="95" style="fill:#5EEAD4">' + e(dstSub) + '</text>' +
-      '</svg></div>';
-    out.innerHTML = (j.test ? '<div class="warn bad" style="margin-top:14px"><b>TEST MODE:</b> do not send real funds. This test payment completes automatically in ~15s.</div>' : '') +
-      (j.wallet_link ? '<a class="btn" href="' + e(j.wallet_link) + '" style="margin-top:14px">Open QR code &amp; wallet app →</a>' : '') +
-      '<div class="box">' +
-      '<div class="lrow"><span>Send exactly</span><span style="display:inline-flex;align-items:center;gap:8px"><b style="font-size:16px">' + e(j.send_exactly) + ' ' + e(j.send_token.symbol) + '</b>' + copyBtn(j.send_exactly) + '</span></div>' +
-      '<div class="lrow"><span>Network</span><span style="font-weight:600">' + e(cn(j.deposit_chain)) + '</span></div>' +
-      '<div class="lrow" style="flex-direction:column;align-items:stretch;gap:5px"><div class="row" style="justify-content:space-between"><span>One-time address</span>' + copyBtn(j.deposit_address) + '</div><code style="text-align:left">' + e(j.deposit_address) + '</code></div>' +
-      (j.deposit_memo ? '<div class="lrow"><span>Memo (required)</span><span style="display:inline-flex;align-items:center;gap:8px"><code>' + e(j.deposit_memo) + '</code>' + copyBtn(j.deposit_memo) + '</span></div>' : '') +
-      '</div>' +
-      '<p class="muted">' + (j.deadline && Number.isFinite(Date.parse(j.deadline)) ? 'Send before ' + e(new Date(j.deadline).toLocaleString()) : 'Send it right away') + '. Recipient gets exactly <b>' + e(amount) + ' ' + e(C.token) + '</b>.</p>' +
-      payWebHtml((j.send_token && j.send_token.symbol) || ps, cn(j.deposit_chain || pc), j.route === "fast" ? "Relay · ~1s" : (j.test ? "Test mode" : "NEAR Intents"), amount + " " + C.token, cn(C.chain)) +
-      '<div id="st" class="statusline"><span class="dot"></span><span>Waiting for your payment…</span></div>';
-    out.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    const st = document.getElementById("st");
-    const rw = (ws, b) => { const w = document.getElementById("pweb"); if (w) { w.dataset.state = ws; const lb = document.getElementById("pweb-b"); if (lb) lb.textContent = b; } };
-    const poll = async () => {
-      try {
-        const s = await (await fetch("/api/status?" + new URLSearchParams({ deposit_address: j.deposit_address, deposit_memo: j.deposit_memo || "", route: j.route || "", wait_seconds: 20 }))).json();
-        if (s.status === "SUCCESS") { rw("paid", "PAID"); st.innerHTML = '<span class="ok">✅ Paid! The recipient received ' + e(amount) + ' ' + e(C.token) + '.</span>'; return; }
-        if (s.status === "REFUNDED" || s.status === "FAILED") { rw("error", s.status || "FAILED"); st.innerHTML = '<span class="err">' + e(s.meaning) + '</span>'; return; }
-        if (s.status === "PROCESSING" || s.status === "KNOWN_DEPOSIT_TX") { rw("delivering", "DELIVERING"); st.innerHTML = '<span class="dot"></span><span>Payment received, delivering…</span>'; }
-        if (s.status === "INCOMPLETE_DEPOSIT") { rw("waiting", "INCOMPLETE DEPOSIT"); st.textContent = "⚠️ " + s.meaning; }
-      } catch {}
-      setTimeout(poll, 3000);
-    };
-    poll();
+  const curSrc = () => pw.value === "other" ? pwo.value.trim().split("@") : pw.value.split("|");
+  document.getElementById("rf-fill").onclick = (ev) => fillFromWallet(curSrc()[1], rf, ev.target);
+  document.getElementById("go").onclick = () => {
+    const [ps, pc] = curSrc();
+    const amount = C.amount || ((document.getElementById("am") || {}).value || "").trim();
+    runPayQuote({ token: C.token, chain: C.chain, amount, payWithToken: ps, payWithChain: pc, recipient: C.to, refundAddress: rf.value.trim(), isTestMode: false, outEl: document.getElementById("out"), triggerBtn: document.getElementById("go") });
   };
 }
 </script></body></html>`;
