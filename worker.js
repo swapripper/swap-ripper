@@ -5690,9 +5690,13 @@ h1{font:800 clamp(34px,4.5vw,56px)/1.04 "Bricolage Grotesque",sans-serif;letter-
 .demo::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:linear-gradient(90deg,var(--violet),#06B6D4)}
 .demo h2{font:700 23px "Bricolage Grotesque",sans-serif;margin:0 0 4px;color:#fff;letter-spacing:-.01em}
 .demo p{margin:0 0 12px;color:#A9B4CF;font-size:14.5px}
-.demo-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:22px;align-items:start}
+.demo-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:22px;align-items:stretch}
 .demo-in,.demo-vis{min-width:0}
-.demo-vis .rweb{margin:0}
+.demo-vis{display:flex;flex-direction:column;gap:12px}
+.demo-vis .rweb{margin:0;flex:1 1 auto;display:flex;flex-direction:column;min-height:260px}
+.demo-vis .rweb-svg{flex:1 1 auto;width:100%;height:100%;max-height:none;min-height:0}
+.demo-vis #vholo-stage:empty{display:none}
+.demo-vis #vholo-stage .holo-stage{margin:0}
 .demo textarea{width:100%;min-height:68px;resize:vertical;background:#0E1830;color:#fff;border:1px solid #2A3A63;border-radius:12px;padding:11px 13px;font:13.5px/1.45 "JetBrains Mono",monospace}
 .demo textarea:focus-visible{outline:3px solid #06B6D4}
 .chips{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 12px}
@@ -5740,7 +5744,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;margin-bottom:12px}td{p
 footer{padding:40px 0 60px;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
 footer a{color:var(--soft)}
 @media (max-width:900px){.hero{grid-template-columns:1fr;gap:22px;padding-top:12px}.paths{grid-template-columns:1fr}.path{border-right:0;border-bottom:1px solid var(--line)}.path:last-child{border-bottom:0}.facts{grid-template-columns:1fr}nav a:not(:last-child){display:none}}
-@media (max-width:860px){.demo-grid{grid-template-columns:1fr;gap:14px}}
+@media (max-width:860px){.demo-grid{grid-template-columns:1fr;gap:14px}.demo-vis .rweb{min-height:0;flex:none}.demo-vis .rweb-svg{height:auto;max-height:220px}}
 ${ROUTE_WEB_CSS}
 ${HOLO_CARD_CSS}
 .term{background:linear-gradient(160deg,#0D162C,#080E1E);border:1px solid #223257;border-radius:16px;padding:14px 16px 16px;box-shadow:0 24px 48px -28px rgba(10,18,38,.7);color:#E7ECF7}
