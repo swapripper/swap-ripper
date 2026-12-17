@@ -5663,15 +5663,15 @@ body{margin:0;background:var(--mist);color:var(--ink);font:17px/1.6 "Instrument 
 a{color:var(--violet);text-underline-offset:3px}a:hover{color:var(--ink)}
 :focus-visible{outline:3px solid var(--teal);outline-offset:2px;border-radius:6px}
 code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em}
-.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
-header.top{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
+header.top{display:flex;align-items:center;justify-content:space-between;padding:16px 0}
 .brand{display:flex;align-items:center;gap:10px;font:700 20px "Bricolage Grotesque",sans-serif;color:var(--ink);text-decoration:none}
 .brand img{width:30px;height:30px}
 nav a{margin-left:22px;color:var(--soft);text-decoration:none;font-weight:500}nav a:hover{color:var(--ink)}
-.hero{display:grid;grid-template-columns:1fr;gap:34px;justify-items:center;padding:32px 0 64px}
-.hero>div:first-child{text-align:center;max-width:760px;width:100%}
-h1{font:800 clamp(40px,5.6vw,68px)/1.02 "Bricolage Grotesque",sans-serif;letter-spacing:-.025em;margin:0 0 22px}
-.lede{font-size:20px;color:var(--soft);max-width:52ch;margin:0 auto 26px}
+.hero{display:grid;grid-template-columns:1fr;gap:22px;justify-items:center;padding:14px 0 42px}
+.hero>div:first-child{text-align:center;max-width:820px;width:100%}
+h1{font:800 clamp(34px,4.5vw,56px)/1.04 "Bricolage Grotesque",sans-serif;letter-spacing:-.025em;margin:0 0 12px}
+.lede{font-size:18px;color:var(--soft);max-width:56ch;margin:0 auto 18px}
 .connect{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;max-width:540px}
 .hero .connect{margin:0 auto;max-width:540px}
 .connect code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
@@ -5681,22 +5681,25 @@ h1{font:800 clamp(40px,5.6vw,68px)/1.02 "Bricolage Grotesque",sans-serif;letter-
 .btn.go{background:var(--violet);color:#fff}.btn.go:hover{background:#5527d6;color:#fff}
 .btn.plain{background:transparent;color:var(--ink);border:1px solid var(--line)}.btn.plain:hover{border-color:var(--ink)}
 .small{font-size:14px;color:var(--soft)}
-.hero .small{margin:14px auto 22px;max-width:56ch}
+.hero .small{margin:10px auto 14px;max-width:60ch}
 .actions{display:flex;gap:10px;flex-wrap:wrap}
-.hero .installs,.hero .actions{justify-content:center}
+.hero>div:first-child .installs,.hero>div:first-child .actions{justify-content:center}
 /* the one bold element: live demo */
-.demo{background:var(--ink);color:#E7ECF7;border-radius:22px;padding:26px;box-shadow:0 30px 60px -30px rgba(20,33,61,.55);position:relative;overflow:hidden}
-.hero .demo{width:100%;max-width:760px;text-align:left}
+.demo{background:var(--ink);color:#E7ECF7;border-radius:22px;padding:22px 24px;box-shadow:0 30px 60px -30px rgba(20,33,61,.55);position:relative;overflow:hidden}
+.hero .demo{width:100%;max-width:100%;text-align:left;padding:22px 24px}
 .demo::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:linear-gradient(90deg,var(--violet),#06B6D4)}
-.demo h2{font:700 26px "Bricolage Grotesque",sans-serif;margin:4px 0 6px;color:#fff;letter-spacing:-.01em}
-.demo p{margin:0 0 16px;color:#A9B4CF;font-size:15px}
-.demo textarea{width:100%;min-height:118px;resize:vertical;background:#0E1830;color:#fff;border:1px solid #2A3A63;border-radius:12px;padding:14px;font:14px/1.5 "JetBrains Mono",monospace}
+.demo h2{font:700 23px "Bricolage Grotesque",sans-serif;margin:0 0 4px;color:#fff;letter-spacing:-.01em}
+.demo p{margin:0 0 12px;color:#A9B4CF;font-size:14.5px}
+.demo-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:22px;align-items:start}
+.demo-in,.demo-vis{min-width:0}
+.demo-vis .rweb{margin:0}
+.demo textarea{width:100%;min-height:68px;resize:vertical;background:#0E1830;color:#fff;border:1px solid #2A3A63;border-radius:12px;padding:11px 13px;font:13.5px/1.45 "JetBrains Mono",monospace}
 .demo textarea:focus-visible{outline:3px solid #06B6D4}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 12px}
 .chip{background:transparent;color:#C9D2E8;border:1px solid #33456F;border-radius:999px;padding:6px 12px;font:500 13px "Instrument Sans",sans-serif;cursor:pointer}
 .chip:hover{border-color:#06B6D4;color:#fff}
 .demo .btn.go{background:#06B6D4;color:#08203A}.demo .btn.go:hover{background:#22d3ee}
-.result{margin-top:18px;border-top:1px solid #2A3A63;padding-top:16px;min-height:24px;font-size:15px}
+.result{margin-top:14px;border-top:1px solid #2A3A63;padding-top:12px;min-height:24px;font-size:14.5px}
 .result dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
 .result dt{color:#8F9BBA}.result dd{margin:0;color:#fff;word-break:break-all}
 .result .ok{color:#5EEAD4;font-weight:600;margin-bottom:10px}.result .bad{color:#FCA5A5}
@@ -5736,7 +5739,8 @@ summary{cursor:pointer;padding:12px 0;font-weight:600}details p{padding:0 0 14px
 table{width:100%;border-collapse:collapse;font-size:15px;margin-bottom:12px}td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}td:first-child{white-space:nowrap;width:1%}
 footer{padding:40px 0 60px;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
 footer a{color:var(--soft)}
-@media (max-width:900px){.hero{grid-template-columns:1fr;gap:36px;padding-top:16px}.paths{grid-template-columns:1fr}.path{border-right:0;border-bottom:1px solid var(--line)}.path:last-child{border-bottom:0}.facts{grid-template-columns:1fr}nav a:not(:last-child){display:none}}
+@media (max-width:900px){.hero{grid-template-columns:1fr;gap:22px;padding-top:12px}.paths{grid-template-columns:1fr}.path{border-right:0;border-bottom:1px solid var(--line)}.path:last-child{border-bottom:0}.facts{grid-template-columns:1fr}nav a:not(:last-child){display:none}}
+@media (max-width:860px){.demo-grid{grid-template-columns:1fr;gap:14px}}
 ${ROUTE_WEB_CSS}
 ${HOLO_CARD_CSS}
 .term{background:linear-gradient(160deg,#0D162C,#080E1E);border:1px solid #223257;border-radius:16px;padding:14px 16px 16px;box-shadow:0 24px 48px -28px rgba(10,18,38,.7);color:#E7ECF7}
@@ -5767,6 +5771,8 @@ ${HOLO_CARD_CSS}
 <div class="demo" aria-live="polite">
 <h2>Hand it any bill</h2>
 <p>Paste a payment request in any format to see what Swap Ripper understands, or run a live 15-second test payment (no wallet, no real money).</p>
+<div class="demo-grid">
+<div class="demo-in">
 <label for="bill" class="small" style="color:#8F9BBA">Payment request</label>
 <textarea id="bill" spellcheck="false">send 20 USDC to 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 on base</textarea>
 <div class="chips" role="group" aria-label="Examples">
@@ -5777,8 +5783,13 @@ ${HOLO_CARD_CSS}
 <button class="chip" type="button" data-v='{"x402Version":2,"accepts":[{"scheme":"exact","network":"eip155:8453","amount":"10000","asset":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","payTo":"0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"}]}'>HTTP 402 invoice</button>
 </div>
 <div class="actions"><button class="btn go" id="read" type="button">Read this bill</button><button class="btn plain" id="trytest" type="button" style="color:#E7ECF7;border-color:#33456F">Run 15s test payment</button></div>
-${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEAR · Relay", dst: "USDC", dstSub: "Base", state: "idle", badge: "LIVE MESH" })}
 <div class="result" id="result"></div>
+</div>
+<div class="demo-vis">
+${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEAR · Relay", dst: "USDC", dstSub: "Base", state: "idle", badge: "LIVE MESH" })}
+<div id="vholo-stage"></div>
+</div>
+</div>
 </div>
 </div>
 </div>
@@ -5944,7 +5955,7 @@ const CH={sol:"Solana",base:"Base",eth:"Ethereum",btc:"Bitcoin",arb:"Arbitrum",o
 const chn=(c)=>CH[c]||c;
 let demoRun=0, demoTimer=null;
 const setWeb=(st,o={})=>{const w=document.getElementById("hweb");if(!w)return;w.dataset.state=st;const t=(k,v)=>{if(v!==undefined){const el=document.getElementById("hweb-"+k);if(el)el.textContent=v;}};t("b",o.badge);t("src",o.src);t("srcsub",o.srcSub);t("hubsub",o.hubSub);t("dst",o.dst);t("dstsub",o.dstSub);};
-const stopDemo=()=>{demoRun++;if(demoTimer){clearTimeout(demoTimer);demoTimer=null;}if(tryBtn){tryBtn.disabled=false;tryBtn.textContent="Run 15s test payment";}};
+const stopDemo=()=>{demoRun++;if(demoTimer){clearTimeout(demoTimer);demoTimer=null;}if(tryBtn){tryBtn.disabled=false;tryBtn.textContent="Run 15s test payment";}const vs=document.getElementById("vholo-stage");if(vs)vs.innerHTML="";};
 document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{bill.value=b.dataset.v;read();});
 async function read(){
  stopDemo();
@@ -6008,7 +6019,7 @@ async function runTestPay(){
       dst.textContent="Test mode: 3/3 Paid & signed receipt issued.";
       drc.innerHTML='<button class="chip" id="vrfy" type="button" style="border-color:#5EEAD4;color:#5EEAD4">Re-verify receipt</button><span id="vout" style="margin-left:10px;font-size:14px;color:#A9B4CF"></span><div id="vholo"></div>';
       const verifyNow=async()=>{
-       const vo=document.getElementById("vout"),vh=document.getElementById("vholo");if(vo)vo.textContent="Verifying signatures…";
+       const vo=document.getElementById("vout"),vh=document.getElementById("vholo-stage")||document.getElementById("vholo");if(vo)vo.textContent="Verifying signatures…";
        try{
         const vb={receipt:r.receipt,signature:r.signature};if(r.pq_signature)vb.pq_signature=r.pq_signature;
         const v=await (await fetch("/api/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(vb)})).json();
