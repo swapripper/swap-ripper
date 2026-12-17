@@ -76,7 +76,7 @@ const TESTPAY = { token: "USDC", chain: "base", amount_out: "12", pay_with_token
   ck("fees show a flat fee with no volume_discounts", pay.status === 200 && pay.data.fees.service_fee_bps === 20 && pay.data.fees.volume_discounts === undefined, JSON.stringify(pay.data.fees));
   const h = await get("/health", "198.51.100.40");
   const sj = JSON.parse(readFileSync(new URL("../server.json", import.meta.url), "utf8"));
-  ck("version 3.8.0 in /health and server.json", h.data.version === "3.8.0" && sj.version === "3.8.0");
+  ck("version 3.8.1 in /health and server.json", h.data.version === "3.8.1" && sj.version === "3.8.1");
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

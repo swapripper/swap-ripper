@@ -20,7 +20,7 @@
  *   ONECLICK_JWT    your partners.near-intents.org key          (SECRET, encrypt it)
  */
 
-const VERSION = "3.8.0";
+const VERSION = "3.8.1";
 // Friendly message when the free storage tier's daily write limit is used up.
 const friendlyError = (e) => (e instanceof UserError ? e.message : /limit exceeded|KV put|429/i.test(String(e && e.message)) ?
   "This feature needs to save data and today's storage limit is used up. It resets at 00:00 UTC. Quotes and payments without spending limits still work." :
@@ -3848,8 +3848,9 @@ async function verifyReceipt(c, a) {
 }
 
 // ---- Payment notifications (webhooks): POST to the seller the moment an invoice is paid
-const PUBLIC_ORIGIN = "https://swap-ripper.szydlow45.workers.dev";
+const PUBLIC_ORIGIN = "https://swapripper.com";
 function isSelfHost(h, c) {
+  if (h === "swapripper.com" || h.endsWith(".swapripper.com")) return true;
   if (h.endsWith("workers.dev") && h.startsWith("swap-ripper.")) return true;
   try { return !!(c && c.origin && h === new URL(c.origin).hostname.toLowerCase()); } catch { return false; }
 }
@@ -9176,6 +9177,9 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.hostname.toLowerCase() === "www.swapripper.com" && (request.method === "GET" || request.method === "HEAD")) {
+      return Response.redirect("https://swapripper.com" + url.pathname + url.search, 301);
+    }
     const origin = url.origin;
     const c = cfg(env);
     c.origin = origin;

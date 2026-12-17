@@ -12,6 +12,10 @@ main = "worker.js"
 compatibility_date = "2026-11-24"
 workers_dev = true
 preview_urls = false
+routes = [
+  { pattern = "swapripper.com", custom_domain = true },
+  { pattern = "www.swapripper.com", custom_domain = true },
+]
 
 [vars]
 FEE_BPS = "20"
