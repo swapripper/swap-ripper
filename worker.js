@@ -5819,6 +5819,15 @@ ${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEA
 </div>
 </div></section>
 
+<section id="proof"><div class="wrap approve">
+<div class="approve-copy">
+<h2 class="sec">Every payment comes with a quantum-safe receipt.</h2>
+<p class="sec-lede">When a payment completes, Swap Ripper issues a signed receipt backed by both <b>HMAC-SHA256</b> and <b>NIST FIPS 204 (ML-DSA-44)</b> post-quantum cryptography — verifiable offline forever with zero account or trust required.</p>
+<div class="actions"><a class="btn go" href="/verify">Verify a receipt</a><a class="btn plain" href="/.well-known/receipt-keys.json">Public keys</a></div>
+</div>
+<div id="sample-holo"></div>
+</div></section>
+
 <section><div class="wrap">
 <h2 class="sec">See a whole payment in 17 seconds</h2>
 <p class="sec-lede">An agent pays a 5 USDC invoice with SOL, you approve in your wallet, and a signed receipt comes back. This is test mode: add <code>test: true</code> to any call and run it yourself, free.</p>
@@ -5964,9 +5973,10 @@ async function runTestPay(){
   out.className="result show";
   if(j.error){out.innerHTML='<div class="bad">'+esc(j.error)+'</div>';stopDemo();return;}
   if(!j.deposit_address){setWeb("idle",{badge:"NO SWAP NEEDED"});out.innerHTML='<div class="ok">'+esc(j.message||"No swap needed.")+'</div>';stopDemo();return;}
-  const dstParts=String(j.recipient_receives_exactly||"").trim().split(/\s+/);
+  const dstParts=String(j.recipient_receives_exactly||"").trim().split(/\\s+/);
   const dstShort=dstParts.length>=2?(dstParts[0]+" "+dstParts[1]):((j.estimated_amount_out?j.estimated_amount_out+" ":"")+(j.receive_token?j.receive_token.symbol:"TARGET"));
-  const dstNet=dstParts.length>=4&&dstParts[2].toLowerCase()==="on"?dstParts.slice(3).join(" "):chn((j.receive_token&&(j.receive_token.chain||j.receive_token.blockchain))||(isSol?"sol":"base"));
+  const rawNet=dstParts.length>=4&&dstParts[2].toLowerCase()==="on"?dstParts.slice(3).join(" "):((j.receive_token&&(j.receive_token.chain||j.receive_token.blockchain))||(isSol?"sol":"base"));
+  const dstNet=chn(rawNet.toLowerCase());
   setWeb("waiting",{badge:"1/3 · QUOTE READY",src:j.send_token?j.send_token.symbol:payOpts.pay_with_token,srcSub:chn(j.deposit_chain||payOpts.pay_with_chain),hubSub:j.route==="fast"?"Relay · ~1s":"Test mode",dst:dstShort,dstSub:dstNet});
   const rows=[
    ["Agent sends",j.send_exactly+" "+(j.send_token?j.send_token.symbol:"")+" on "+chn(j.deposit_chain)],
@@ -5992,16 +6002,20 @@ async function runTestPay(){
      if(my!==demoRun)return;
      if(r.receipt&&r.signature){
       dst.textContent="Test mode: 3/3 Paid & signed receipt issued.";
-      drc.innerHTML='<button class="chip" id="vrfy" type="button" style="border-color:#5EEAD4;color:#5EEAD4">Verify signed receipt</button><span id="vout" style="margin-left:10px;font-size:14px;color:#A9B4CF"></span><div id="vholo"></div>';
-      document.getElementById("vrfy").onclick=async()=>{
-       const vo=document.getElementById("vout"),vh=document.getElementById("vholo");vo.textContent="Checking…";
-       const vb={receipt:r.receipt,signature:r.signature};if(r.pq_signature)vb.pq_signature=r.pq_signature;
-       const v=await (await fetch("/api/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(vb)})).json();
-       vo.style.color=v.valid?"#5EEAD4":"#FCA5A5";
-       vo.textContent=v.valid?"✓ "+v.message:v.message||"Invalid";
-       if(v.valid)setWeb("paid",{badge:v.pq_signature_valid?"✓ VERIFIED · ML-DSA-44":"✓ VERIFIED"});
-       if(window.__renderHolo)window.__renderHolo(vh,{res:v,receipt:r.receipt,signature:r.signature,pq_signature:r.pq_signature,showVerifyLink:true});
+      drc.innerHTML='<button class="chip" id="vrfy" type="button" style="border-color:#5EEAD4;color:#5EEAD4">Re-verify receipt</button><span id="vout" style="margin-left:10px;font-size:14px;color:#A9B4CF"></span><div id="vholo"></div>';
+      const verifyNow=async()=>{
+       const vo=document.getElementById("vout"),vh=document.getElementById("vholo");if(vo)vo.textContent="Verifying signatures…";
+       try{
+        const vb={receipt:r.receipt,signature:r.signature};if(r.pq_signature)vb.pq_signature=r.pq_signature;
+        const v=await (await fetch("/api/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(vb)})).json();
+        if(my!==demoRun)return;
+        if(vo){vo.style.color=v.valid?"#5EEAD4":"#FCA5A5";vo.textContent=v.valid?"✓ "+v.message:v.message||"Invalid";}
+        if(v.valid)setWeb("paid",{badge:v.pq_signature_valid?"✓ VERIFIED · ML-DSA-44":"✓ VERIFIED"});
+        if(window.__renderHolo)window.__renderHolo(vh,{res:v,receipt:r.receipt,signature:r.signature,pq_signature:r.pq_signature,showVerifyLink:true});
+       }catch{if(vo){vo.style.color="#FCA5A5";vo.textContent="Couldn\\'t verify right now.";}}
       };
+      document.getElementById("vrfy").onclick=verifyNow;
+      verifyNow();
      }
      return;
     }
@@ -6014,6 +6028,7 @@ async function runTestPay(){
 document.getElementById("read").onclick=read;
 tryBtn.onclick=runTestPay;
 read();
+if(window.__renderHolo)window.__renderHolo(document.getElementById("sample-holo"),{sample:true,res:{valid:true,signature_valid:true,pq_signature_valid:true},receipt:{paid_amount:"0.087",paid_token:"SOL",received_amount:"5",received_token:"USDC on Base",route:"fast (Relay v3)",deposit_address:"nV6aPDpZSG5xpYeqJZJ126xYYV9xhaH4v4U4oYabDAp",issued_at:"2026-12-17T16:12:00Z"}});
 </script>
 </body></html>`;
 }
@@ -8509,7 +8524,7 @@ const HOLO_CARD_CSS = `.holo-stage{perspective:1100px;margin:14px 0}
 .holo-seal.bad{border-color:rgba(251,113,133,.5);background:rgba(244,63,94,.14);color:#FECDD3}
 .holo-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:10px;border-top:1px solid rgba(148,163,184,.18);margin-bottom:12px}
 .holo-cell small{display:block;font:600 9px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:#7D91B8;margin-bottom:4px}
-.holo-cell code{display:block;font:500 11.5px/1.25 "JetBrains Mono",ui-monospace,monospace;color:#E2E8F0;background:transparent;padding:0;border:0;word-break:break-all}
+.holo-cell code{display:block;font:500 11.5px/1.25 "JetBrains Mono",ui-monospace,monospace;color:#E2E8F0;background:transparent;padding:0;border:0;overflow-wrap:anywhere}
 .holo-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .holo-btn{font:600 12.5px/1 "Instrument Sans",sans-serif;padding:8px 12px;border-radius:9px;border:1px solid rgba(125,211,252,.38);background:rgba(56,189,248,.14);color:#E0F2FE;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .holo-btn:hover{background:rgba(56,189,248,.24);border-color:rgba(125,211,252,.65)}
@@ -8528,22 +8543,22 @@ const HOLO_CARD_JS = String.raw`window.__renderHolo=function(el,opts){
  var dep=String(rc.deposit_address||"—");
  var depShort=dep.length>16?(dep.slice(0,8)+"…"+dep.slice(-6)):dep;
  var routeStr=rc.route||"—";
- var issued=rc.issued_at?((Number.isFinite(Date.parse(rc.issued_at))?new Date(rc.issued_at).toISOString().slice(0,19).replace("T"," ")+" UTC":rc.issued_at)):"—";
+ var issued=rc.issued_at?((Number.isFinite(Date.parse(rc.issued_at))?new Date(rc.issued_at).toISOString().slice(0,16).replace("T"," ")+" UTC":rc.issued_at)):"—";
  var seals=[];
  if("signature_valid" in res)seals.push('<span class="holo-seal '+(res.signature_valid?"ok":"bad")+'">'+(res.signature_valid?"✓ HMAC-SHA256":"✕ HMAC-SHA256")+'</span>');
  if("pq_signature_valid" in res)seals.push('<span class="holo-seal pq '+(res.pq_signature_valid?"ok":"bad")+'">'+(res.pq_signature_valid?"✓ NIST FIPS 204 · ML-DSA-44":"✕ ML-DSA-44 invalid")+'</span>');
  if(!seals.length&&opts&&opts.signature)seals.push('<span class="holo-seal '+(ok?"ok":"bad")+'">'+(ok?"✓ SIGNED PROOF":"✕ INVALID")+'</span>');
- var pqSig=opts&&opts.pq_signature&&typeof opts.pq_signature==="object"?(opts.pq_signature.signature_base64||opts.pq_signature):(opts&&opts.pq_signature);
+ var sample=!!(opts&&opts.sample);
  var bundle={receipt:rc};if(opts&&opts.signature)bundle.signature=opts.signature;if(opts&&opts.pq_signature)bundle.pq_signature=opts.pq_signature;
- var acts='<button type="button" class="holo-btn" data-hc="copy">Copy Proof JSON</button>';
- if(opts&&opts.showShareLink&&rc.deposit_address)acts+='<button type="button" class="holo-btn sec" data-hc="share">Copy Share Link</button>';
- if(opts&&opts.showVerifyLink&&rc.deposit_address)acts+='<a class="holo-btn sec" href="/verify?deposit_address='+encodeURIComponent(rc.deposit_address)+'">Inspect on /verify →</a>';
+ var acts=sample?('<a class="holo-btn" href="/verify">Verify a real receipt →</a><a class="holo-btn sec" href="/.well-known/receipt-keys.json">Public keys (JSON)</a>'):('<button type="button" class="holo-btn" data-hc="copy">Copy Proof JSON</button>');
+ if(!sample&&opts&&opts.showShareLink&&rc.deposit_address)acts+='<button type="button" class="holo-btn sec" data-hc="share">Copy Share Link</button>';
+ if(!sample&&opts&&opts.showVerifyLink&&rc.deposit_address)acts+='<a class="holo-btn sec" href="/verify?deposit_address='+encodeURIComponent(rc.deposit_address)+'">Inspect on /verify →</a>';
  el.innerHTML='<div class="holo-stage"><div class="holo'+(ok?"":" bad")+'">'+
   '<div class="holo-mesh"></div>'+
   '<div class="holo-in">'+
    '<div class="holo-head">'+
     '<span class="holo-brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><polygon points="12,2 21,7 21,17 12,22 3,17 3,7" stroke="#5EEAD4" stroke-width="1.8" fill="rgba(45,212,191,.12)"/><circle cx="12" cy="12" r="3.4" stroke="#A78BFA" stroke-width="1.7"/></svg>SWAP RIPPER · CRYPTOGRAPHIC PROOF</span>'+
-    '<span class="holo-seals-top">'+(rc.test?'<span class="holo-test">TEST MODE</span>':'')+'<span class="holo-stat">'+(ok?"✓ GENUINE":"✕ INVALID")+'</span></span>'+
+    '<span class="holo-seals-top">'+(sample?'<span class="holo-test">SAMPLE · HOVER TO TILT</span>':(rc.test?'<span class="holo-test">TEST MODE</span>':''))+'<span class="holo-stat">'+(ok?"✓ GENUINE":"✕ INVALID")+'</span></span>'+
    '</div>'+
    '<div class="holo-route"><div class="holo-leg"><small>Paid</small><b>'+he(paidStr)+'</b></div><div class="holo-arr" aria-hidden="true">→</div><div class="holo-leg r"><small>Delivered</small><b>'+he(recStr)+'</b></div></div>'+
    '<div class="holo-seals">'+seals.join("")+'</div>'+
@@ -9336,6 +9351,7 @@ ${appTop("verify")}
 <h2 class="steph"><span class="stepn">1</span>Look up by deposit address or payment ref</h2>
 <div class="row stack2"><input id="qdep" placeholder="deposit_address (e.g. 0x... or test_...) or payment_ref (apr_...)"><button type="button" id="qlook" style="width:auto;margin:0;flex:none">Fetch &amp; verify</button></div>
 <div id="qmsg"></div>
+<p class="muted" style="margin:10px 0 0">No receipt handy? <button type="button" class="sec" id="qsample" style="width:auto;display:inline-block;margin:0 0 0 6px;padding:6px 11px;font-size:13px">Preview sample card</button></p>
 </div>
 
 <div class="card">
@@ -9424,6 +9440,11 @@ async function lookup(id){
   }catch{qm.innerHTML='<p class="err" style="margin-top:10px">Couldn\\x27t reach the server. Try again.</p>';}
 }
 document.getElementById("qlook").onclick=()=>lookup(document.getElementById("qdep").value);
+document.getElementById("qsample").onclick=()=>{
+  vout.innerHTML='<div id="vholo"></div><p class="muted" style="margin-top:8px">Sample preview only — enter a real <code>deposit_address</code> or <code>payment_ref</code> above to verify a live cryptographic receipt.</p>';
+  if(window.__renderHolo)window.__renderHolo(document.getElementById("vholo"),{sample:true,res:{valid:true,signature_valid:true,pq_signature_valid:true},receipt:{paid_amount:"0.087",paid_token:"SOL",received_amount:"5",received_token:"USDC on Base",route:"fast (Relay v3)",deposit_address:"nV6aPDpZSG5xpYeqJZJ126xYYV9xhaH4v4U4oYabDAp",issued_at:"2026-12-17T16:12:00Z"}});
+  vout.scrollIntoView({behavior:"smooth",block:"nearest"});
+};
 
 (async()=>{
   const kb=document.getElementById("keysbox");
