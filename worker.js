@@ -5558,9 +5558,6 @@ function openapi(origin) {
       "/api/referrals": { get: { operationId: "referralStats", summary: "Referral earnings",
         parameters: [q("referrer", true, "Your NEAR account")], responses: { 200: { description: "Stats" } } } },
       "/api/chains": { get: { operationId: "listChains", summary: "List supported chains", responses: { 200: { description: "Chains" } } } },
-      "/api/benchmark": { get: { operationId: "getBenchmark", summary: "Live cross-chain routing benchmark (NEAR Intents vs Relay across top agent routes)",
-        parameters: [q("live", false, "Set live=1 to run fresh quotes instead of cached hourly snapshot"), q("usd", false, "USD trade size (5-500, default 50) when live=1")],
-        responses: { 200: { description: "Benchmark results and 24h history" } } } },
     },
   };
 }
@@ -5580,8 +5577,7 @@ function llmsTxt(origin, c) {
 - MCP (Streamable HTTP, no auth): ${origin}/mcp (10 core tools)
 - MCP with every tool: ${origin}/mcp/full
 - Referral MCP address: ${origin}/mcp/r/<your NEAR account> (add /full for every tool)
-- REST: ${origin}/api/{payany,quote,text,swap,pay,x402,gas,link,compare,status,prices,tokens,chains,referrals,benchmark}
-- Live routing benchmark (NEAR Intents vs Relay): ${origin}/benchmark (JSON: ${origin}/api/benchmark)
+- REST: ${origin}/api/{payany,quote,text,swap,pay,x402,gas,link,compare,status,prices,tokens,chains,referrals}
 - Receipt & post-quantum signature verifier: ${origin}/verify
 - OpenAPI: ${origin}/openapi.json
 - A2A agent card: ${origin}/.well-known/agent.json
@@ -5766,7 +5762,7 @@ ${HOLO_CARD_CSS}
 </style></head><body>
 <div class="wrap">
 <header class="top"><a class="brand" href="/"><img src="/icon.svg" alt="">Swap Ripper</a>
-<nav><a href="/pay">Swap / Pay</a><a href="#how">How it works</a><a href="#connect">Connect</a><a href="#compare">Compare</a><a href="/benchmark">Benchmark</a><a href="/sell">Sell your API</a><a href="#partners">Partners</a><a href="https://github.com/swapripper/swap-ripper">GitHub</a></nav></header>
+<nav><a href="/pay">Swap / Pay</a><a href="#how">How it works</a><a href="#connect">Connect</a><a href="#compare">Compare</a><a href="/sell">Sell your API</a><a href="#partners">Partners</a><a href="https://github.com/swapripper/swap-ripper">GitHub</a></nav></header>
 
 <div class="hero">
 <div>
@@ -5941,7 +5937,7 @@ ${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEA
 <details><summary>REST endpoints and docs</summary><ul class="small"><li>OpenAPI spec: <a href="/openapi.json">/openapi.json</a></li><li>Agent card: <a href="/.well-known/agent.json">/.well-known/agent.json</a></li><li>Official MCP Registry: <a href="https://registry.modelcontextprotocol.io/v0/servers?search=swap-ripper">io.github.swapripper/swap-ripper</a></li></ul></details>
 </div></section>
 
-<footer><div class="wrap">Swap Ripper runs on the NEAR Intents and Relay solver networks. Open source (AGPL-3.0) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>. Not available in sanctioned jurisdictions; crypto sent to a wrong address can't be recovered. Max $1,000 per payment. <a href="/benchmark">Live benchmark</a> · <a href="/verify">Verify receipt</a> · <a href="/terms">Terms of Service</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a> · <a href="/.well-known/security.txt">Security</a> · Partnerships: <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a> · Free tool: <a href="/exposure">Is your crypto's public key exposed?</a></div></footer>
+<footer><div class="wrap">Swap Ripper runs on the NEAR Intents and Relay solver networks. Open source (AGPL-3.0) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>. Not available in sanctioned jurisdictions; crypto sent to a wrong address can't be recovered. Max $1,000 per payment. <a href="/verify">Verify receipt</a> · <a href="/terms">Terms of Service</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a> · <a href="/.well-known/security.txt">Security</a> · Partnerships: <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a> · Free tool: <a href="/exposure">Is your crypto's public key exposed?</a></div></footer>
 
 <script>
 const O=${JSON.stringify(origin)};
@@ -8675,7 +8671,7 @@ ${extraCss}
 function appTop(active, badge) {
   const nav = badge
     ? `<span class="trust">${badge}</span>`
-    : `<nav class="links" aria-label="Primary"><a href="/benchmark"${active === "benchmark" ? ' class="on"' : ""}>Benchmark</a><a href="/pay"${active === "pay" ? ' class="on"' : ""}>Pay</a><a href="/limits"${active === "limits" ? ' class="on"' : ""}>Limits</a><a href="/sell"${active === "sell" ? ' class="on"' : ""}>Sell</a><a href="/verify"${active === "verify" ? ' class="on"' : ""}>Verify</a></nav>`;
+    : `<nav class="links" aria-label="Primary"><a href="/pay"${active === "pay" ? ' class="on"' : ""}>Pay</a><a href="/limits"${active === "limits" ? ' class="on"' : ""}>Limits</a><a href="/sell"${active === "sell" ? ' class="on"' : ""}>Sell</a><a href="/verify"${active === "verify" ? ' class="on"' : ""}>Verify</a></nav>`;
   return `<header class="top"><a class="brand" href="/"><img src="/icon.svg" alt="" width="26" height="26"><span>Swap Ripper</span></a>${nav}</header>`;
 }
 
@@ -9285,235 +9281,6 @@ if (!C.to) {
 </script></body></html>`;
 }
 
-// ------------------------------------------------------------------ live routing benchmark (/benchmark + /api/benchmark)
-const BENCH_ROUTES = [
-  { label: "Solana -> Base (x402)", from: "USDC", fromChain: "sol", to: "USDC", toChain: "base" },
-  { label: "SOL -> Base USDC", from: "SOL", fromChain: "sol", to: "USDC", toChain: "base" },
-  { label: "Base ETH -> Solana USDC", from: "ETH", fromChain: "base", to: "USDC", toChain: "sol" },
-  { label: "Arbitrum -> Base USDC", from: "USDC", fromChain: "arb", to: "USDC", toChain: "base" },
-  { label: "Ethereum -> Solana USDC", from: "USDC", fromChain: "eth", to: "USDC", toChain: "sol" },
-  { label: "Base USDC -> Arbitrum ETH", from: "USDC", fromChain: "base", to: "ETH", toChain: "arb" },
-];
-
-async function runBenchmark(c, usdTarget = 50) {
-  const usd = Math.max(5, Math.min(Math.round(Number(usdTarget) || 50), 500));
-  await getTokens(c);
-  const settled = await Promise.allSettled(BENCH_ROUTES.map(async (r) => {
-    const src = await resolveToken(c, r.from, r.fromChain);
-    const p = Number(src.price || 0);
-    const amount = p > 0
-      ? (Math.abs(p - 1) < 0.03 ? String(usd) : (usd / p).toFixed(Math.min(src.decimals, 5)).replace(/0+$/, "").replace(/\.$/, ""))
-      : String(usd);
-    const q = await getQuote(c, { from_token: r.from, from_chain: r.fromChain, to_token: r.to, to_chain: r.toChain, amount });
-    const bpc = q.best_price_check || {};
-    const checked = !!bpc.checked;
-    return {
-      label: r.label,
-      from: `${q.from.symbol}@${q.from.chain}`,
-      to: `${q.to.symbol}@${q.to.chain}`,
-      amount_in: q.amount_in,
-      amount_in_usd: q.amount_in_usd,
-      near_out: Number(q.estimated_amount_out) || null,
-      near_seconds: q.estimated_seconds ?? null,
-      cost_vs_market_pct: q.price_check ? q.price_check.total_cost_vs_market_pct : null,
-      relay_checked: checked,
-      relay_direct_out: bpc.relay_direct_gives ?? null,
-      relay_fast_out: q.fast_option ? q.fast_option.estimated_amount_out : null,
-      relay_seconds: bpc.speed_seconds ? bpc.speed_seconds.relay : null,
-      diff_pct: checked ? bpc.difference_pct : null,
-      winner: checked ? (bpc.difference_pct >= 0 ? "near" : "relay") : "near",
-    };
-  }));
-  const routes = settled.map((res, i) => res.status === "fulfilled"
-    ? { ok: true, ...res.value }
-    : { ok: false, label: BENCH_ROUTES[i].label, error: friendlyError(res.reason) });
-  const ok = routes.filter((x) => x.ok);
-  const both = ok.filter((x) => x.relay_checked);
-  const avg = (arr) => arr.length ? +(arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(2) : null;
-  const generated_at = new Date().toISOString();
-  const summary = {
-    routes_ok: ok.length,
-    both_quoted: both.length,
-    near_wins: both.filter((x) => x.winner === "near").length,
-    relay_wins: both.filter((x) => x.winner === "relay").length,
-    avg_near_seconds: avg(ok.map((x) => x.near_seconds).filter((x) => typeof x === "number")),
-    avg_relay_seconds: avg(both.map((x) => x.relay_seconds).filter((x) => typeof x === "number")),
-    avg_cost_vs_market_pct: avg(ok.map((x) => x.cost_vs_market_pct).filter((x) => typeof x === "number")),
-    stripe_reference_pct: 1.5,
-    usd_size: usd,
-    generated_at,
-  };
-  return { generated_at, usd_size: usd, fee_bps: c.feeBps, summary, routes };
-}
-
-async function maybeUpdateBenchmark(c, force = false) {
-  let data = { latest: null, history: [] };
-  if (c.kv) {
-    try { data = JSON.parse((await c.kv.get("bench:v1")) || "null") || data; } catch { /* ignore */ }
-  }
-  const latestAt = data.latest && data.latest.generated_at ? Date.parse(data.latest.generated_at) : 0;
-  if (!force && data.latest && Number.isFinite(latestAt) && Date.now() - latestAt < 55 * 60 * 1000) {
-    return data;
-  }
-  const latest = await runBenchmark(c, 50);
-  if (latest.summary.routes_ok > 0) {
-    const s = latest.summary;
-    const point = {
-      at: s.generated_at, near_wins: s.near_wins, relay_wins: s.relay_wins,
-      avg_cost_pct: s.avg_cost_vs_market_pct, avg_near_s: s.avg_near_seconds, avg_relay_s: s.avg_relay_seconds,
-    };
-    const history = [point, ...(Array.isArray(data.history) ? data.history : [])].slice(0, 24);
-    data = { latest, history };
-    if (c.kv) {
-      try { await c.kv.put("bench:v1", JSON.stringify(data), { expirationTtl: 7 * 86400 }); } catch { /* ignore */ }
-    }
-  }
-  return data;
-}
-
-function benchmarkPage(origin, c) {
-  const feePct = (c.feeBps / 100).toFixed(2);
-  const payOpts = PAY_WITH.map(([s, ch]) => [s, ch, CHAIN_NAMES[ch] || ch]);
-  return `${appHead("Live Cross-Chain Agent Routing Benchmark · Swap Ripper", "Live head-to-head cost and speed comparison between NEAR Intents and Relay across top AI-agent payment routes.", {
-    width: 880,
-    extraCss: `.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
-.kpi{background:var(--well);border:1px solid var(--line);border-radius:14px;padding:14px}
-.kpi small{display:block;font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--soft)}
-.kpi b{display:block;font:800 24px/1.15 "Bricolage Grotesque",system-ui,sans-serif;margin:5px 0 3px}
-.kpi span{font-size:12.5px;color:var(--soft)}
-.split{height:10px;border-radius:999px;background:var(--well);border:1px solid var(--line);overflow:hidden;display:flex;margin:12px 0 4px}
-.split .n{background:linear-gradient(90deg,var(--brand),#7C4DFF);height:100%}.split .r{background:var(--teal);height:100%}
-.tblwrap{overflow-x:auto;margin-top:8px}
-table.btbl{width:100%;border-collapse:collapse;min-width:640px;font-size:13.5px}
-table.btbl th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--soft);padding:10px 8px;border-bottom:1px solid var(--line)}
-table.btbl td{padding:11px 8px;border-top:1px solid var(--line);vertical-align:middle}
-.pillw{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600}
-.pillw.near{background:rgba(109,58,237,.14);color:var(--brand)}.pillw.relay{background:rgba(8,145,178,.14);color:var(--teal)}
-.rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
-.rcard{background:var(--well);border:1px solid var(--line);border-radius:14px;padding:14px}
-.rcard.win{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
-@media (max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.rgrid{grid-template-columns:1fr}}`,
-  })}
-${appTop("benchmark")}
-<h1>Cross-chain agent routing benchmark</h1>
-<p class="sub">Swap Ripper quotes <b>NEAR Intents</b> and <b>Relay</b> simultaneously on every payment and routes to whichever pays out more (fee: <b>${feePct}%</b> vs. Stripe crypto's <b>1.50%</b>). Real live quotes, updated hourly.</p>
-
-<div class="card accent">
-<div class="row stack2" style="justify-content:space-between;align-items:center">
-  <div><h2 style="margin:0">Top 6 AI-agent payment routes (\$50 test trade)</h2><p class="muted" id="bmeta" style="margin:4px 0 0">Loading live benchmark…</p></div>
-  <div style="flex:none"><button type="button" class="sec" id="brun" style="width:auto;margin:0;padding:9px 14px;font-size:13.5px">Run live check now</button></div>
-</div>
-<div class="kpis" id="kpis">
-  <div class="kpi"><small>NEAR vs Relay wins</small><b id="kwin">—</b><span id="kwinsub">Live comparison</span></div>
-  <div class="kpi"><small>Avg cost vs market</small><b id="kcost">—</b><span>vs. Stripe crypto 1.50%</span></div>
-  <div class="kpi"><small>Avg quote speed</small><b id="kspd">—</b><span id="kspdsub">NEAR · Relay</span></div>
-  <div class="kpi"><small>Routes quoted</small><b id="kcnt">—</b><span id="ktime">—</span></div>
-</div>
-<div class="split" aria-hidden="true"><div class="n" id="barN" style="width:50%"></div><div class="r" id="barR" style="width:50%"></div></div>
-<div class="tblwrap"><table class="btbl"><thead><tr><th>Route</th><th>NEAR Intents</th><th>Relay Direct</th><th>Difference</th><th>Winner</th></tr></thead><tbody id="brows"><tr><td colspan="5" class="muted">Fetching benchmark…</td></tr></tbody></table></div>
-</div>
-
-<div class="card">
-<h2>Race both networks live</h2>
-<p class="sub">Pick any pair and amount to race NEAR Intents and Relay side-by-side right now (read-only quote, zero commitment).</p>
-<div class="row stack2">
-  <div><label>From</label><select id="rf"></select></div>
-  <div><label>To</label><select id="rt"></select></div>
-  <div style="max-width:130px"><label>Amount</label><input id="ra" value="50"></div>
-</div>
-<button type="button" id="rgo">Race live</button>
-<div id="rout"></div>
-</div>
-
-<div class="card">
-<h2>24-hour snapshot history</h2>
-<p class="muted" style="margin:0 0 8px">Hourly snapshots stored automatically (most recent first).</p>
-<div id="hrows" class="tblwrap"><p class="muted">Loading history…</p></div>
-</div>
-
-<div class="card">
-<h2>Connect your agent to auto-pick the winner</h2>
-<p class="sub">One stateless MCP URL gives your agent live quotes across both networks, 25+ chains, and one-tap wallet approval.</p>
-<div class="row stack2"><div class="mono" style="flex:1">${origin}/mcp</div><button type="button" class="sec" id="bmcp" style="width:auto;margin:0;flex:none">Copy MCP URL</button></div>
-<p class="muted" style="margin:12px 0 0">Machine-readable JSON feed: <a href="/api/benchmark">/api/benchmark</a> · <a href="/pay">Make a payment link</a> · <a href="/limits">Set agent spending limits</a></p>
-</div>
-<footer class="foot"><a href="/">Swap Ripper</a> · Benchmarks are live read-only quotes for informational comparison only — not financial advice, provided as-is with no guarantee of execution or accuracy. Network prices and liquidity move constantly. Third-party names belong to their respective owners. <a href="/terms">Terms of Service</a></footer>
-</div>
-<script>
-const e=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fmt=(n)=>n==null?"—":Number(n).toPrecision(6).replace(/(\\.\\d*?[1-9])0+$/,"$1").replace(/\\.0+$/,"");
-const OPTS=${JSON.stringify(payOpts).replace(/</g,"\\u003c")};
-const optHtml=OPTS.map(([s,ch,cn])=>'<option value="'+e(s+'|'+ch)+'">'+e(s+' on '+cn)+'</option>').join("");
-const rf=document.getElementById("rf"),rt=document.getElementById("rt");
-rf.innerHTML=optHtml;rt.innerHTML=optHtml;rf.value="USDC|sol";rt.value="USDC|base";
-
-function renderBench(data){
-  const latest=data&&data.latest?data.latest:data;
-  if(!latest||!latest.summary){document.getElementById("bmeta").textContent="Benchmark unavailable right now.";return;}
-  const s=latest.summary, tot=Math.max(s.both_quoted||0,1);
-  document.getElementById("bmeta").textContent=(data.live?"Fresh live run · ":"Cached hourly snapshot · ")+new Date(s.generated_at).toLocaleString([],{dateStyle:"medium",timeStyle:"short"});
-  document.getElementById("kwin").textContent=s.near_wins+" : "+s.relay_wins;
-  document.getElementById("kwinsub").textContent=s.both_quoted+" routes compared head-to-head";
-  document.getElementById("kcost").textContent=s.avg_cost_vs_market_pct==null?"—":(s.avg_cost_vs_market_pct>=0?"+"+s.avg_cost_vs_market_pct:s.avg_cost_vs_market_pct)+"%";
-  document.getElementById("kspd").textContent=(s.avg_near_seconds??"—")+"s / "+(s.avg_relay_seconds??"—")+"s";
-  document.getElementById("kcnt").textContent=s.routes_ok+" / "+((latest.routes||[]).length);
-  document.getElementById("ktime").textContent="Trade size: $"+e(s.usd_size)+" · Fee "+${JSON.stringify(feePct)}+"%";
-  const nPct=s.both_quoted?Math.round((s.near_wins/tot)*100):50;
-  document.getElementById("barN").style.width=nPct+"%";
-  document.getElementById("barR").style.width=(100-nPct)+"%";
-  document.getElementById("brows").innerHTML=(latest.routes||[]).map((r)=>{
-    if(!r.ok)return '<tr><td><b>'+e(r.label)+'</b></td><td colspan="4" class="err">'+e(r.error||"Unavailable")+'</td></tr>';
-    const sym=e(String(r.to||"").split("@")[0]);
-    const df=r.diff_pct==null?"—":((r.diff_pct>=0?"+":"")+r.diff_pct.toFixed(2)+"%");
-    const win=r.relay_checked?(r.winner==="near"?'<span class="pillw near">NEAR Intents</span>':'<span class="pillw relay">Relay</span>'):'<span class="pillw near">NEAR only</span>';
-    return '<tr><td><b>'+e(r.label)+'</b><div class="muted">'+e(r.amount_in)+' '+e(String(r.from||"").split("@")[0])+'</div></td>'+
-      '<td><b>'+fmt(r.near_out)+' '+sym+'</b><div class="muted">'+(r.near_seconds!=null?r.near_seconds+"s":"—")+'</div></td>'+
-      '<td>'+(r.relay_checked?'<b>'+fmt(r.relay_direct_out)+' '+sym+'</b><div class="muted">'+(r.relay_seconds!=null?r.relay_seconds+"s":"—")+'</div>':'<span class="muted">—</span>')+'</td>'+
-      '<td>'+e(df)+'</td><td>'+win+'</td></tr>';
-  }).join("");
-  const hist=(data&&Array.isArray(data.history))?data.history:[];
-  document.getElementById("hrows").innerHTML=hist.length
-    ?'<table class="btbl"><thead><tr><th>Time</th><th>NEAR wins</th><th>Relay wins</th><th>Avg cost</th><th>Avg speed (NEAR / Relay)</th></tr></thead><tbody>'+
-      hist.slice(0,12).map((h)=>'<tr><td>'+e(new Date(h.at).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))+'</td><td>'+e(h.near_wins)+'</td><td>'+e(h.relay_wins)+'</td><td>'+(h.avg_cost_pct!=null?e(h.avg_cost_pct)+"%":"—")+'</td><td>'+e(h.avg_near_s??"—")+'s / '+e(h.avg_relay_s??"—")+'s</td></tr>').join("")+'</tbody></table>'
-    :'<p class="muted">No hourly snapshots recorded yet — click "Run live check now" above to test live.</p>';
-}
-
-async function loadBench(live=false){
-  const btn=document.getElementById("brun");
-  btn.disabled=true; if(live)btn.textContent="Running live quotes…";
-  try{
-    const r=await fetch(live?"/api/benchmark?live=1":"/api/benchmark");
-    const j=await r.json();
-    if(j.error){document.getElementById("bmeta").textContent=j.error;return;}
-    renderBench(j);
-  }catch{document.getElementById("bmeta").textContent="Couldn\\x27t load benchmark right now.";}
-  finally{btn.disabled=false;btn.textContent="Run live check now";}
-}
-document.getElementById("brun").onclick=()=>loadBench(true);
-loadBench(false);
-
-document.getElementById("rgo").onclick=async()=>{
-  const out=document.getElementById("rout"), btn=document.getElementById("rgo");
-  const [fs,fc]=rf.value.split("|"), [ts,tc]=rt.value.split("|"), am=document.getElementById("ra").value.trim()||"50";
-  btn.disabled=true; out.innerHTML='<p class="muted" style="margin-top:12px">Quoting NEAR Intents and Relay simultaneously…</p>';
-  try{
-    const r=await fetch("/api/quote?"+new URLSearchParams({from_token:fs,from_chain:fc,to_token:ts,to_chain:tc,amount:am}));
-    const j=await r.json();
-    if(j.error){out.innerHTML='<p class="err" style="margin-top:12px">'+e(j.error)+'</p>';return;}
-    const bpc=j.best_price_check||{}, fast=j.fast_option;
-    const nw=!bpc.checked||bpc.verdict==="best_price", rw=bpc.checked&&bpc.verdict==="relay_cheaper";
-    out.innerHTML='<div class="rgrid">'+
-      '<div class="rcard'+(nw?" win":"")+'"><small class="muted">NEAR INTENTS (best_price)</small><div class="big" style="font-size:22px;margin:6px 0">'+fmt(j.estimated_amount_out)+' '+e(j.to.symbol)+'</div><div class="muted">~'+(j.estimated_seconds??"—")+'s'+(nw?' · <span class="ok">Winner</span>':'')+'</div></div>'+
-      '<div class="rcard'+(rw?" win":"")+'"><small class="muted">RELAY DIRECT (no fee)</small><div class="big" style="font-size:22px;margin:6px 0">'+(bpc.checked?fmt(bpc.relay_direct_gives)+' '+e(j.to.symbol):"—")+'</div><div class="muted">'+(bpc.checked?'~'+(bpc.speed_seconds?.relay??"—")+'s'+(rw?' · <span class="ok">Winner</span>':''):'Unavailable for this route')+'</div></div>'+
-      '<div class="rcard"><small class="muted">SWAP RIPPER FAST (Relay)</small><div class="big" style="font-size:22px;margin:6px 0">'+(fast?fmt(fast.estimated_amount_out)+' '+e(j.to.symbol):"—")+'</div><div class="muted">'+(fast?'~'+(fast.estimated_seconds??"—")+'s · speed=fast':'Unavailable')+'</div></div>'+
-      '</div>'+(bpc.summary?'<p class="muted" style="margin:10px 0 0"><b>Verdict:</b> '+e(bpc.summary)+'</p>':'');
-  }catch{out.innerHTML='<p class="err" style="margin-top:12px">Couldn\\x27t fetch live quote right now.</p>';}
-  finally{btn.disabled=false;}
-};
-document.getElementById("bmcp").onclick=async(ev)=>{try{await navigator.clipboard.writeText(${JSON.stringify(origin + "/mcp").replace(/</g, "\\u003c")});ev.target.textContent="Copied ✓";setTimeout(()=>ev.target.textContent="Copy MCP URL",1500);}catch{}};
-</script></body></html>`;
-}
-
 function verifyPage(origin) {
   return `${appHead("Verify a Receipt · Swap Ripper", "Cryptographically verify a Swap Ripper payment receipt (HMAC-SHA256 + NIST FIPS 204 ML-DSA-44 quantum-safe signature).", {
     width: 680,
@@ -9554,7 +9321,7 @@ ${appTop("verify")}
 <p class="sub">Anyone can verify a <code>pq_signature</code> offline using the published NIST FIPS 204 public key from <code>/.well-known/receipt-keys.json</code>.</p>
 <div id="keysbox"><p class="muted">Loading public keys…</p></div>
 </div>
-<footer class="foot"><a href="/">Swap Ripper</a> · Verification confirms a receipt matches Swap Ripper's signature when issued; it does not guarantee legal settlement, tax treatment, or seller delivery. Verify on-chain transaction hashes independently. Provided as-is under the <a href="/terms">Terms of Service</a>. · <a href="/.well-known/receipt-keys.json">Receipt public keys (JSON)</a> · <a href="/benchmark">Live benchmark</a></footer>
+<footer class="foot"><a href="/">Swap Ripper</a> · Verification confirms a receipt matches Swap Ripper's signature when issued; it does not guarantee legal settlement, tax treatment, or seller delivery. Verify on-chain transaction hashes independently. Provided as-is under the <a href="/terms">Terms of Service</a>. · <a href="/.well-known/receipt-keys.json">Receipt public keys (JSON)</a></footer>
 </div>
 <script>
 ${HOLO_CARD_JS}
@@ -9651,7 +9418,7 @@ export default {
   async scheduled(event, env, ctx) {
     const c = cfg(env); c.origin = PUBLIC_ORIGIN;
     c.waitUntil = ctx && ctx.waitUntil ? (p) => ctx.waitUntil(p) : null;
-    ctx.waitUntil(Promise.all([runWebhookSweep(c), maybeUpdateBenchmark(c, false).catch(() => {})]));
+    ctx.waitUntil(runWebhookSweep(c));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -9711,33 +9478,8 @@ export default {
           return json({ error: e instanceof UserError ? e.message : "The blockchain lookup didn't answer. Please try again in a moment." }, e instanceof UserError ? 400 : 502);
         }
       }
-      if (path === "/api/benchmark") {
-        if (request.method !== "GET") return json({ error: "Use GET for /api/benchmark" }, 405);
-        const live = isTrue(url.searchParams.get("live"));
-        if (live) {
-          if (!allowBurst(c, "bench", 10)) return json({ error: "Too many live benchmark runs in the last minute. Wait a minute." }, 429);
-          const usd = url.searchParams.get("usd") || 50;
-          const latest = await runBenchmark(c, usd);
-          let history = [];
-          if (c.kv) { try { const prev = JSON.parse((await c.kv.get("bench:v1")) || "null"); if (prev && Array.isArray(prev.history)) history = prev.history; } catch {} }
-          return json({ latest, history, live: true }, 200, { "Cache-Control": "public, max-age=60" });
-        }
-        const cache = typeof caches !== "undefined" ? caches.default : null;
-        const ckey = new Request(origin + "/api/benchmark");
-        if (cache) { try { const hit = await cache.match(ckey); if (hit) return hit; } catch {} }
-        let data = null;
-        if (c.kv) { try { data = JSON.parse((await c.kv.get("bench:v1")) || "null"); } catch {} }
-        const stale = !data || !data.latest || !Number.isFinite(Date.parse(data.latest.generated_at)) || (Date.now() - Date.parse(data.latest.generated_at) > 90 * 60 * 1000);
-        if (stale) data = await maybeUpdateBenchmark(c, false);
-        const res = json({ ...data, live: false }, 200, { "Cache-Control": "public, max-age=300" });
-        if (cache && data && data.latest && data.latest.summary?.routes_ok > 0) {
-          try { const p = cache.put(ckey, res.clone()); if (ctx && ctx.waitUntil) ctx.waitUntil(p); } catch {}
-        }
-        return res;
-      }
       if (path === "/.well-known/receipt-keys.json" || path === "/api/receipt_keys") return json(await receiptKeys(c), 200, { "Cache-Control": "public, max-age=3600" });
       if (path.startsWith("/api")) return await handleRest(request, url, c);
-      if (path === "/benchmark" || path === "/live") { track(c, "view:benchmark"); return text(benchmarkPage(origin, c), "text/html"); }
       if (path === "/verify") { track(c, "view:verify"); return text(verifyPage(origin), "text/html"); }
       if (path === "/openapi.json") { track(c, "view:openapi"); return json(openapi(origin)); }
       if (path === "/exposure" || path === "/check") { track(c, "view:exposure"); return text(exposurePage(origin, c), "text/html"); }
