@@ -5734,6 +5734,17 @@ footer{padding:40px 0 60px;border-top:1px solid var(--line);color:var(--soft);fo
 footer a{color:var(--soft)}
 @media (max-width:900px){.hero{grid-template-columns:1fr;gap:36px;padding-top:16px}.paths{grid-template-columns:1fr}.path{border-right:0;border-bottom:1px solid var(--line)}.path:last-child{border-bottom:0}.facts{grid-template-columns:1fr}nav a:not(:last-child){display:none}}
 ${ROUTE_WEB_CSS}
+${HOLO_CARD_CSS}
+.term{background:linear-gradient(160deg,#0D162C,#080E1E);border:1px solid #223257;border-radius:16px;padding:14px 16px 16px;box-shadow:0 24px 48px -28px rgba(10,18,38,.7);color:#E7ECF7}
+.term-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid rgba(148,163,184,.16)}
+.term-dots{display:inline-flex;gap:6px;align-items:center}.term-dots span{width:9px;height:9px;border-radius:50%;background:#33456F}.term-dots span:first-child{background:#FB7185}.term-dots span:nth-child(2){background:#FBBF24}.term-dots span:nth-child(3){background:#34D399}
+.term-right{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.term-live{display:inline-flex;align-items:center;gap:6px;font:600 10.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;color:#6EE7B7;background:rgba(16,185,129,.14);border:1px solid rgba(52,211,153,.35);padding:5px 9px;border-radius:999px}
+.term-pulse{width:6px;height:6px;border-radius:50%;background:#10B981;box-shadow:0 0 8px #10B981;animation:rwPulse 1.8s ease-in-out infinite}
+.term-copy{font:600 12px/1 "Instrument Sans",sans-serif;padding:6px 11px;border-radius:8px;border:1px solid rgba(125,211,252,.35);background:rgba(56,189,248,.12);color:#E0F2FE;cursor:pointer}.term-copy:hover{background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.65)}
+.term .tabs{margin-bottom:10px}.term .tab{border-color:#26375E;color:#9FB0D3}.term .tab:hover{border-color:#38BDF8;color:#fff}.term .tab[aria-selected=true]{background:#06B6D4;border-color:#06B6D4;color:#06182B;font-weight:600}
+.term pre{background:rgba(6,10,22,.72);border:1px solid #1E2D52;color:#E2E8F0;border-radius:12px;padding:15px 16px}
+@media (prefers-reduced-motion:reduce){.term-pulse{animation:none}}
 </style></head><body>
 <div class="wrap">
 <header class="top"><a class="brand" href="/"><img src="/icon.svg" alt="">Swap Ripper</a>
@@ -5878,10 +5889,19 @@ ${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEA
 <section id="connect"><div class="wrap">
 <h2 class="sec">Connect in under a minute</h2>
 <p class="sec-lede">Standard remote MCP over Streamable HTTP, no authentication. Agents without MCP can use the REST API or read <a href="/llms.txt">llms.txt</a>.</p>
+<div class="term">
+<div class="term-bar">
+  <div class="term-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="term-right">
+    <span class="term-live"><span class="term-pulse"></span>MCP LIVE · ${TOOLS.length} TOOLS</span>
+    <button class="term-copy" id="codecopy" type="button">Copy snippet</button>
+  </div>
+</div>
 <div class="tabs" role="tablist">
 <button class="tab" role="tab" aria-selected="true" data-k="claude">Claude / Cursor</button><button class="tab" role="tab" aria-selected="false" data-k="lc">LangChain</button><button class="tab" role="tab" aria-selected="false" data-k="oai">OpenAI Agents</button><button class="tab" role="tab" aria-selected="false" data-k="http">HTTP</button>
 </div>
 <pre id="code"></pre>
+</div>
 <details><summary>All ${TOOLS.length} tools</summary><table>${toolRows}</table></details>
 <details><summary>REST endpoints and docs</summary><ul class="small"><li>OpenAPI spec: <a href="/openapi.json">/openapi.json</a></li><li>Agent card: <a href="/.well-known/agent.json">/.well-known/agent.json</a></li><li>Official MCP Registry: <a href="https://registry.modelcontextprotocol.io/v0/servers?search=swap-ripper">io.github.swapripper/swap-ripper</a></li></ul></details>
 </div></section>
@@ -5899,6 +5919,8 @@ const snippets={
 const code=document.getElementById("code");
 const setTab=(k)=>{code.textContent=snippets[k];document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",t.dataset.k===k?"true":"false"));};
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>setTab(t.dataset.k));setTab("claude");
+document.getElementById("codecopy").onclick=async(e)=>{try{await navigator.clipboard.writeText(code.textContent);e.target.textContent="Copied ✓";setTimeout(()=>e.target.textContent="Copy snippet",1500);}catch{}};
+${HOLO_CARD_JS}
 const ra=document.getElementById("refacct"),ru=document.getElementById("refurl");
 ra.addEventListener("input",()=>{const v=ra.value.trim().toLowerCase().replace(/[^a-z0-9._-]/g,"");ru.textContent=O+"/mcp/r/"+(v||"yourname.near");});
 document.getElementById("refcopy").onclick=async(e)=>{try{await navigator.clipboard.writeText(ru.textContent);e.target.textContent="Copied";setTimeout(()=>e.target.textContent="Copy",1500);}catch{}};
@@ -5942,7 +5964,10 @@ async function runTestPay(){
   out.className="result show";
   if(j.error){out.innerHTML='<div class="bad">'+esc(j.error)+'</div>';stopDemo();return;}
   if(!j.deposit_address){setWeb("idle",{badge:"NO SWAP NEEDED"});out.innerHTML='<div class="ok">'+esc(j.message||"No swap needed.")+'</div>';stopDemo();return;}
-  setWeb("waiting",{badge:"1/3 · QUOTE READY",src:"SOL",srcSub:"Solana",hubSub:"Test mode",dst:"0.01 USDC",dstSub:"Base"});
+  const dstParts=String(j.recipient_receives_exactly||"").trim().split(/\s+/);
+  const dstShort=dstParts.length>=2?(dstParts[0]+" "+dstParts[1]):((j.estimated_amount_out?j.estimated_amount_out+" ":"")+(j.receive_token?j.receive_token.symbol:"TARGET"));
+  const dstNet=dstParts.length>=4&&dstParts[2].toLowerCase()==="on"?dstParts.slice(3).join(" "):chn((j.receive_token&&(j.receive_token.chain||j.receive_token.blockchain))||(isSol?"sol":"base"));
+  setWeb("waiting",{badge:"1/3 · QUOTE READY",src:j.send_token?j.send_token.symbol:payOpts.pay_with_token,srcSub:chn(j.deposit_chain||payOpts.pay_with_chain),hubSub:j.route==="fast"?"Relay · ~1s":"Test mode",dst:dstShort,dstSub:dstNet});
   const rows=[
    ["Agent sends",j.send_exactly+" "+(j.send_token?j.send_token.symbol:"")+" on "+chn(j.deposit_chain)],
    ["Recipient gets",j.recipient_receives_exactly||(j.estimated_amount_out+" "+(j.receive_token?j.receive_token.symbol:""))],
@@ -5963,17 +5988,19 @@ async function runTestPay(){
       setWeb("paid",{badge:"3/3 · SETTLED"});
      dst.textContent="Test mode: 3/3 Paid! Fetching signed receipt…";
      tryBtn.disabled=false;tryBtn.textContent="Run 15s test payment";
-     const r=await (await fetch("/api/receipt?"+new URLSearchParams({deposit_address:j.deposit_address}))).json();
+     const r=await (await fetch("/api/receipt?"+new URLSearchParams({deposit_address:j.deposit_address,quantum_safe:"true"}))).json();
      if(my!==demoRun)return;
      if(r.receipt&&r.signature){
       dst.textContent="Test mode: 3/3 Paid & signed receipt issued.";
-      drc.innerHTML='<button class="chip" id="vrfy" type="button" style="border-color:#5EEAD4;color:#5EEAD4">Verify signed receipt</button><span id="vout" style="margin-left:10px;font-size:14px;color:#A9B4CF"></span>';
+      drc.innerHTML='<button class="chip" id="vrfy" type="button" style="border-color:#5EEAD4;color:#5EEAD4">Verify signed receipt</button><span id="vout" style="margin-left:10px;font-size:14px;color:#A9B4CF"></span><div id="vholo"></div>';
       document.getElementById("vrfy").onclick=async()=>{
-       const vo=document.getElementById("vout");vo.textContent="Checking…";
-       const v=await (await fetch("/api/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({receipt:r.receipt,signature:r.signature})})).json();
+       const vo=document.getElementById("vout"),vh=document.getElementById("vholo");vo.textContent="Checking…";
+       const vb={receipt:r.receipt,signature:r.signature};if(r.pq_signature)vb.pq_signature=r.pq_signature;
+       const v=await (await fetch("/api/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(vb)})).json();
        vo.style.color=v.valid?"#5EEAD4":"#FCA5A5";
        vo.textContent=v.valid?"✓ "+v.message:v.message||"Invalid";
-       if(v.valid)setWeb("paid",{badge:"✓ VERIFIED · ML-DSA-44"});
+       if(v.valid)setWeb("paid",{badge:v.pq_signature_valid?"✓ VERIFIED · ML-DSA-44":"✓ VERIFIED"});
+       if(window.__renderHolo)window.__renderHolo(vh,{res:v,receipt:r.receipt,signature:r.signature,pq_signature:r.pq_signature,showVerifyLink:true});
       };
      }
      return;
@@ -8454,6 +8481,103 @@ function routeWebHtml({ id = "rweb", src = "SOL", srcSub = "Solana", hubSub = "N
   </svg>
 </div>`;
 }
+const HOLO_CARD_CSS = `.holo-stage{perspective:1100px;margin:14px 0}
+.holo{position:relative;border-radius:18px;padding:18px 18px 16px;background:linear-gradient(140deg,#0E1832 0%,#080F23 52%,#111936 100%);border:1px solid rgba(94,234,212,.38);box-shadow:0 22px 44px -22px rgba(6,12,27,.88),0 0 28px -12px rgba(56,189,248,.3),inset 0 1px 0 rgba(255,255,255,.14);color:#F1F5F9;overflow:hidden;transform-style:preserve-3d;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .22s ease-out,box-shadow .22s ease}
+.holo.tilting{transition:transform .06s linear;box-shadow:0 28px 54px -22px rgba(6,12,27,.92),0 0 38px -10px rgba(45,212,191,.42),inset 0 1px 0 rgba(255,255,255,.2)}
+.holo.bad{border-color:rgba(251,113,133,.5);box-shadow:0 22px 44px -22px rgba(6,12,27,.88),0 0 26px -12px rgba(244,63,94,.32),inset 0 1px 0 rgba(255,255,255,.12)}
+.holo::before{content:"";position:absolute;inset:-2px;pointer-events:none;background:linear-gradient(122deg,transparent 14%,rgba(56,189,248,.22) 28%,rgba(94,234,212,.3) 40%,rgba(167,139,250,.28) 52%,rgba(244,114,182,.26) 64%,rgba(253,224,71,.22) 74%,transparent 86%);background-size:260% 260%;background-position:var(--bgx,50%) var(--bgy,50%);mix-blend-mode:color-dodge;opacity:.75;animation:holoSweep 7.5s ease-in-out infinite}
+.holo.tilting::before{animation:none;opacity:.95}
+.holo.bad::before{background:linear-gradient(122deg,transparent 20%,rgba(251,113,133,.24) 45%,rgba(251,146,60,.2) 60%,transparent 82%);background-size:240% 240%}
+.holo::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(280px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.18),rgba(94,234,212,.06) 42%,transparent 72%);mix-blend-mode:screen;opacity:.85}
+.holo-mesh{position:absolute;inset:0;pointer-events:none;opacity:.14;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.22) 0 1px,transparent 1px 7px)}
+.holo-in{position:relative;z-index:1}
+.holo-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.holo-brand{display:inline-flex;align-items:center;gap:8px;font:600 10.5px/1.2 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:#CBD5E1}
+.holo-seals-top{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.holo-stat{font:700 10.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;padding:5px 9px;border-radius:999px;background:rgba(16,185,129,.2);border:1px solid rgba(52,211,153,.55);color:#6EE7B7}
+.holo.bad .holo-stat{background:rgba(244,63,94,.2);border-color:rgba(251,113,133,.55);color:#FDA4AF}
+.holo-test{font:600 10px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;padding:5px 8px;border-radius:999px;background:rgba(251,191,36,.16);border:1px solid rgba(251,191,36,.45);color:#FDE68A}
+.holo-route{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:rgba(6,11,24,.64);border:1px solid rgba(148,163,184,.2);margin-bottom:12px}
+.holo-leg small{display:block;font:600 9.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase;color:#8FA3C7;margin-bottom:4px}
+.holo-leg b{display:block;font:700 17px/1.2 "Bricolage Grotesque","Instrument Sans",sans-serif;color:#F8FAFC;word-break:break-word}
+.holo-leg.r{text-align:right}
+.holo-arr{font:700 18px/1 "JetBrains Mono",ui-monospace,monospace;color:#5EEAD4;text-shadow:0 0 12px rgba(45,212,191,.6)}
+.holo-seals{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.holo-seal{display:inline-flex;align-items:center;gap:6px;font:600 11.5px/1 "Instrument Sans",sans-serif;padding:6px 10px;border-radius:999px;background:rgba(15,28,58,.86);border:1px solid rgba(148,163,184,.3);color:#E2E8F0}
+.holo-seal.ok{border-color:rgba(52,211,153,.5);background:rgba(16,185,129,.14);color:#A7F3D0}
+.holo-seal.pq.ok{border-color:rgba(192,132,252,.65);background:linear-gradient(90deg,rgba(56,189,248,.16),rgba(167,139,250,.2),rgba(244,114,182,.16));color:#F5D0FE}
+.holo-seal.bad{border-color:rgba(251,113,133,.5);background:rgba(244,63,94,.14);color:#FECDD3}
+.holo-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:10px;border-top:1px solid rgba(148,163,184,.18);margin-bottom:12px}
+.holo-cell small{display:block;font:600 9px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:#7D91B8;margin-bottom:4px}
+.holo-cell code{display:block;font:500 11.5px/1.25 "JetBrains Mono",ui-monospace,monospace;color:#E2E8F0;background:transparent;padding:0;border:0;word-break:break-all}
+.holo-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.holo-btn{font:600 12.5px/1 "Instrument Sans",sans-serif;padding:8px 12px;border-radius:9px;border:1px solid rgba(125,211,252,.38);background:rgba(56,189,248,.14);color:#E0F2FE;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.holo-btn:hover{background:rgba(56,189,248,.24);border-color:rgba(125,211,252,.65)}
+.holo-btn.sec{background:rgba(15,28,58,.72);border-color:rgba(148,163,184,.34);color:#CBD5E1}
+.holo-btn.sec:hover{border-color:#94A3B8;color:#fff}
+@keyframes holoSweep{0%,100%{background-position:15% 25%}50%{background-position:85% 75%}}
+@media (max-width:520px){.holo-route{grid-template-columns:1fr;gap:6px}.holo-leg.r{text-align:left}.holo-arr{display:none}.holo-meta{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.holo{transform:none!important;transition:none}.holo::before{animation:none!important}}`;
+const HOLO_CARD_JS = String.raw`window.__renderHolo=function(el,opts){
+ if(!el)return;
+ var he=function(s){return String(s??"").replace(/[&<>"']/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c];});};
+ var res=opts&&opts.res||{}, rc=opts&&opts.receipt||{};
+ var ok=!!res.valid;
+ var paidStr=((rc.paid_amount||"—")+" "+(rc.paid_token||"")).trim();
+ var recStr=rc.received_amount?(/^\d+(\.\d+)?$/.test(String(rc.received_amount).trim())?(rc.received_amount+" "+(rc.received_token||"")).trim():String(rc.received_amount)):(rc.received_token||"—");
+ var dep=String(rc.deposit_address||"—");
+ var depShort=dep.length>16?(dep.slice(0,8)+"…"+dep.slice(-6)):dep;
+ var routeStr=rc.route||"—";
+ var issued=rc.issued_at?((Number.isFinite(Date.parse(rc.issued_at))?new Date(rc.issued_at).toISOString().slice(0,19).replace("T"," ")+" UTC":rc.issued_at)):"—";
+ var seals=[];
+ if("signature_valid" in res)seals.push('<span class="holo-seal '+(res.signature_valid?"ok":"bad")+'">'+(res.signature_valid?"✓ HMAC-SHA256":"✕ HMAC-SHA256")+'</span>');
+ if("pq_signature_valid" in res)seals.push('<span class="holo-seal pq '+(res.pq_signature_valid?"ok":"bad")+'">'+(res.pq_signature_valid?"✓ NIST FIPS 204 · ML-DSA-44":"✕ ML-DSA-44 invalid")+'</span>');
+ if(!seals.length&&opts&&opts.signature)seals.push('<span class="holo-seal '+(ok?"ok":"bad")+'">'+(ok?"✓ SIGNED PROOF":"✕ INVALID")+'</span>');
+ var pqSig=opts&&opts.pq_signature&&typeof opts.pq_signature==="object"?(opts.pq_signature.signature_base64||opts.pq_signature):(opts&&opts.pq_signature);
+ var bundle={receipt:rc};if(opts&&opts.signature)bundle.signature=opts.signature;if(opts&&opts.pq_signature)bundle.pq_signature=opts.pq_signature;
+ var acts='<button type="button" class="holo-btn" data-hc="copy">Copy Proof JSON</button>';
+ if(opts&&opts.showShareLink&&rc.deposit_address)acts+='<button type="button" class="holo-btn sec" data-hc="share">Copy Share Link</button>';
+ if(opts&&opts.showVerifyLink&&rc.deposit_address)acts+='<a class="holo-btn sec" href="/verify?deposit_address='+encodeURIComponent(rc.deposit_address)+'">Inspect on /verify →</a>';
+ el.innerHTML='<div class="holo-stage"><div class="holo'+(ok?"":" bad")+'">'+
+  '<div class="holo-mesh"></div>'+
+  '<div class="holo-in">'+
+   '<div class="holo-head">'+
+    '<span class="holo-brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><polygon points="12,2 21,7 21,17 12,22 3,17 3,7" stroke="#5EEAD4" stroke-width="1.8" fill="rgba(45,212,191,.12)"/><circle cx="12" cy="12" r="3.4" stroke="#A78BFA" stroke-width="1.7"/></svg>SWAP RIPPER · CRYPTOGRAPHIC PROOF</span>'+
+    '<span class="holo-seals-top">'+(rc.test?'<span class="holo-test">TEST MODE</span>':'')+'<span class="holo-stat">'+(ok?"✓ GENUINE":"✕ INVALID")+'</span></span>'+
+   '</div>'+
+   '<div class="holo-route"><div class="holo-leg"><small>Paid</small><b>'+he(paidStr)+'</b></div><div class="holo-arr" aria-hidden="true">→</div><div class="holo-leg r"><small>Delivered</small><b>'+he(recStr)+'</b></div></div>'+
+   '<div class="holo-seals">'+seals.join("")+'</div>'+
+   '<div class="holo-meta"><div class="holo-cell"><small>Route</small><code>'+he(routeStr)+'</code></div><div class="holo-cell"><small>Deposit</small><code>'+he(depShort)+'</code></div><div class="holo-cell"><small>Issued</small><code>'+he(issued)+'</code></div></div>'+
+   '<div class="holo-acts">'+acts+'</div>'+
+  '</div></div></div>';
+ var card=el.querySelector(".holo");
+ if(card&&window.matchMedia&&!window.matchMedia("(prefers-reduced-motion:reduce)").matches){
+  card.addEventListener("pointermove",function(ev){
+   var r=card.getBoundingClientRect();
+   if(!r.width||!r.height)return;
+   var px=Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width));
+   var py=Math.max(0,Math.min(1,(ev.clientY-r.top)/r.height));
+   card.classList.add("tilting");
+   card.style.setProperty("--rx",((0.5-py)*14).toFixed(2)+"deg");
+   card.style.setProperty("--ry",((px-0.5)*18).toFixed(2)+"deg");
+   card.style.setProperty("--mx",(px*100).toFixed(1)+"%");
+   card.style.setProperty("--my",(py*100).toFixed(1)+"%");
+   card.style.setProperty("--bgx",(px*100).toFixed(1)+"%");
+   card.style.setProperty("--bgy",(py*100).toFixed(1)+"%");
+  });
+  card.addEventListener("pointerleave",function(){
+   card.classList.remove("tilting");
+   card.style.setProperty("--rx","0deg");
+   card.style.setProperty("--ry","0deg");
+   card.style.setProperty("--mx","50%");
+   card.style.setProperty("--my","50%");
+  });
+ }
+ var cp=el.querySelector('[data-hc="copy"]');
+ if(cp)cp.onclick=async function(){try{await navigator.clipboard.writeText(JSON.stringify(bundle,null,2));cp.textContent="Copied ✓";setTimeout(function(){cp.textContent="Copy Proof JSON";},1500);}catch{}};
+ var sh=el.querySelector('[data-hc="share"]');
+ if(sh)sh.onclick=async function(){try{await navigator.clipboard.writeText(location.origin+"/verify?deposit_address="+encodeURIComponent(rc.deposit_address));sh.textContent="Copied ✓";setTimeout(function(){sh.textContent="Copy Share Link";},1500);}catch{}};
+};`;
 function appHead(title, desc, { width = 560, extraMeta = "", extraCss = "" } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${extraMeta}
 <title>${title}</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -9201,7 +9325,8 @@ function verifyPage(origin) {
 .vpills{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .vpill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid var(--line);background:var(--well)}
 .vpill.ok{color:var(--ok);border-color:rgba(15,138,95,.35);background:rgba(15,138,95,.1)}
-.vpill.bad{color:var(--bad);border-color:rgba(220,38,38,.35);background:rgba(220,38,38,.1)}`,
+.vpill.bad{color:var(--bad);border-color:rgba(220,38,38,.35);background:rgba(220,38,38,.1)}
+${HOLO_CARD_CSS}`,
   })}
 ${appTop("verify")}
 <h1>Verify a Swap Ripper receipt</h1>
@@ -9235,6 +9360,7 @@ ${appTop("verify")}
 <footer class="foot"><a href="/">Swap Ripper</a> · Verification confirms a receipt matches Swap Ripper's signature when issued; it does not guarantee legal settlement, tax treatment, or seller delivery. Verify on-chain transaction hashes independently. Provided as-is under the <a href="/terms">Terms of Service</a>. · <a href="/.well-known/receipt-keys.json">Receipt public keys (JSON)</a> · <a href="/benchmark">Live benchmark</a></footer>
 </div>
 <script>
+${HOLO_CARD_JS}
 const e=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const post=async(p,b)=>{try{const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});return await r.json();}catch{return{error:"Couldn\\x27t reach the server. Try again."};}};
 const rfull=document.getElementById("rfull"),robj=document.getElementById("robj"),rsig=document.getElementById("rsig"),rpq=document.getElementById("rpq"),vout=document.getElementById("vout");
@@ -9273,8 +9399,9 @@ async function runVerify(){
     ["Destination tx", receipt.destination_tx||"—"],
     ["Issued at", receipt.issued_at||"—"],
   ];
-  vout.innerHTML='<div class="warn'+(res.valid?"":" bad")+'" style="margin-top:14px"><b>'+(res.valid?"✓ Genuine Swap Ripper receipt":"✕ Verification failed")+'</b><div style="margin-top:4px">'+e(res.message)+'</div><div class="vpills">'+pills.join("")+'</div></div>'+
+  vout.innerHTML='<div id="vholo"></div><div class="warn'+(res.valid?"":" bad")+'" style="margin-top:14px"><b>'+(res.valid?"✓ Genuine Swap Ripper receipt":"✕ Verification failed")+'</b><div style="margin-top:4px">'+e(res.message)+'</div><div class="vpills">'+pills.join("")+'</div></div>'+
     '<div class="box">'+rows.map(([k,v])=>'<div class="lrow"><span>'+e(k)+'</span><code>'+e(v)+'</code></div>').join("")+'</div>';
+  if(window.__renderHolo)window.__renderHolo(document.getElementById("vholo"),{res,receipt,signature:payload.signature,pq_signature:payload.pq_signature,showShareLink:true});
   vout.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 document.getElementById("vbtn").onclick=runVerify;
