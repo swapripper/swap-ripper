@@ -8825,7 +8825,7 @@ ${appTop("terms")}
 <p>These Terms are governed by the laws of the State of Wisconsin, USA, without regard to conflict-of-law rules. If any part of these Terms is unenforceable, the rest stays in effect.</p>
 
 <h2>17. Contact</h2>
-<p>Questions or problems: open an issue on <a href="https://github.com/swapripper/swap-ripper/issues">GitHub</a>.</p>
+<p>Questions, legal notices, or takedown requests: email <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a> or open an issue on <a href="https://github.com/swapripper/swap-ripper/issues">GitHub</a>.</p>
 </div></div></body></html>`;
 }
 
@@ -9203,7 +9203,7 @@ if (!C.to) {
       '<input id="swto" placeholder="Paste address or tap Fill from wallet">' +
       '<label class="chkrow"><input type="checkbox" id="swtest"><span><b>Practice in test mode</b> (free, $0 real money — simulates the swap in 15s)</span></label>' +
       '<button id="swgo">Get deposit address →</button>' +
-      '<p class="muted center" style="margin:8px 0 0;font-size:12.5px">Free to check the exact price — nothing moves until you send from your wallet.</p>' +
+      '<p class="muted center" style="margin:8px 0 0;font-size:12.5px">Free to check the exact price — nothing moves until you send from your wallet. By continuing, you agree to the <a href="/terms">Terms of Service</a>.</p>' +
       '<div id="swout"></div>' +
     '</div>' +
     '<div id="p-link" class="card accent' + (modeLink ? '' : ' hide') + '">' +
@@ -9271,7 +9271,7 @@ if (!C.to) {
     '<input id="pwo" class="hide" placeholder="SYMBOL@chain, e.g. PEPE@eth" style="margin-top:8px">' +
     '<div class="field-hd"><label>Your refund address (on the chain you pay from)</label><button type="button" class="wfill" id="rf-fill">Fill from wallet</button></div>' +
     '<input id="rf" placeholder="Paste address or tap Fill from wallet">' +
-    '<button id="go">Get payment address</button><p class="muted center" style="margin:8px 0 0;font-size:12.5px">Free to check the exact price — nothing moves until you send from your wallet.</p><div id="out"></div></div>'));
+    '<button id="go">Get payment address</button><p class="muted center" style="margin:8px 0 0;font-size:12.5px">Free to check the exact price — nothing moves until you send from your wallet. By continuing, you agree to the <a href="/terms">Terms of Service</a>.</p><div id="out"></div></div>'));
   const pw = document.getElementById("pw"), pwo = document.getElementById("pwo"), rf = document.getElementById("rf");
   pw.onchange = () => pwo.classList.toggle("hide", pw.value !== "other");
   const curSrc = () => pw.value === "other" ? pwo.value.trim().split("@") : pw.value.split("|");
