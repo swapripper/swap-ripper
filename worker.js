@@ -5733,6 +5733,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;margin-bottom:12px}td{p
 footer{padding:40px 0 60px;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
 footer a{color:var(--soft)}
 @media (max-width:900px){.hero{grid-template-columns:1fr;gap:36px;padding-top:16px}.paths{grid-template-columns:1fr}.path{border-right:0;border-bottom:1px solid var(--line)}.path:last-child{border-bottom:0}.facts{grid-template-columns:1fr}nav a:not(:last-child){display:none}}
+${ROUTE_WEB_CSS}
 </style></head><body>
 <div class="wrap">
 <header class="top"><a class="brand" href="/"><img src="/icon.svg" alt="">Swap Ripper</a>
@@ -5761,6 +5762,7 @@ footer a{color:var(--soft)}
 <button class="chip" type="button" data-v='{"x402Version":2,"accepts":[{"scheme":"exact","network":"eip155:8453","amount":"10000","asset":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","payTo":"0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"}]}'>HTTP 402 invoice</button>
 </div>
 <div class="actions"><button class="btn go" id="read" type="button">Read this bill</button><button class="btn plain" id="trytest" type="button" style="color:#E7ECF7;border-color:#33456F">Run 15s test payment</button></div>
+${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEAR · Relay", dst: "USDC", dstSub: "Base", state: "idle", badge: "LIVE MESH" })}
 <div class="result" id="result"></div>
 </div>
 </div>
@@ -5906,6 +5908,7 @@ const bill=document.getElementById("bill"), out=document.getElementById("result"
 const CH={sol:"Solana",base:"Base",eth:"Ethereum",btc:"Bitcoin",arb:"Arbitrum",op:"Optimism",pol:"Polygon",bsc:"BNB Chain",avax:"Avalanche",gnosis:"Gnosis",bera:"Berachain",near:"NEAR",tron:"Tron"};
 const chn=(c)=>CH[c]||c;
 let demoRun=0, demoTimer=null;
+const setWeb=(st,o={})=>{const w=document.getElementById("hweb");if(!w)return;w.dataset.state=st;const t=(k,v)=>{if(v!==undefined){const el=document.getElementById("hweb-"+k);if(el)el.textContent=v;}};t("b",o.badge);t("src",o.src);t("srcsub",o.srcSub);t("hubsub",o.hubSub);t("dst",o.dst);t("dstsub",o.dstSub);};
 const stopDemo=()=>{demoRun++;if(demoTimer){clearTimeout(demoTimer);demoTimer=null;}if(tryBtn){tryBtn.disabled=false;tryBtn.textContent="Run 15s test payment";}};
 document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{bill.value=b.dataset.v;read();});
 async function read(){
@@ -5915,11 +5918,11 @@ async function read(){
  try{
   const j=await (await fetch("/api/payany",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({request:req})})).json();
   out.className="result show";
-  if(j.error){out.innerHTML='<div class="bad">'+esc(j.error)+'</div>';return;}
+  if(j.error){setWeb("error",{badge:"UNRECOGNIZED"});out.innerHTML='<div class="bad">'+esc(j.error)+'</div>';return;}
   let rows=[];
-  if(j.invoice){const i=j.invoice;rows=[["Kind","x402 invoice"],["Pays for",i.pays_for||"an API call"],["Needs",i.required_per_call+" "+i.token.symbol+" on "+chn(i.chain)],["Top-up",i.top_up_amount+" "+i.token.symbol+" ("+(i.covers_about||"")+")"]];}
+  if(j.invoice){const i=j.invoice;rows=[["Kind","x402 invoice"],["Pays for",i.pays_for||"an API call"],["Needs",i.required_per_call+" "+i.token.symbol+" on "+chn(i.chain)],["Top-up",i.top_up_amount+" "+i.token.symbol+" ("+(i.covers_about||"")+")"]];setWeb("waiting",{badge:"ROUTE READY",src:"ANY COIN",srcSub:"25+ chains",hubSub:"NEAR · Relay",dst:(i.token&&i.token.symbol)||"USDC",dstSub:chn(i.chain)});}
   else{const u=j.understood||{};const kinds={text:"Plain English",solana_pay:"Solana Pay link",eip681:"Ethereum payment link",bip21:"Bitcoin link",payment_link:"Payment link",json:"JSON"};
-   rows=[["Kind",kinds[u.kind]||u.kind],["Pay to",u.pay_to],["Amount",(u.amount||"not set")+" "+(u.token||"")],["Chain",chn(u.chain)]];if(u.label)rows.push(["Note",u.label]);}
+   rows=[["Kind",kinds[u.kind]||u.kind],["Pay to",u.pay_to],["Amount",(u.amount||"not set")+" "+(u.token||"")],["Chain",chn(u.chain)]];if(u.label)rows.push(["Note",u.label]);setWeb("waiting",{badge:"ROUTE READY",src:"ANY COIN",srcSub:"25+ chains",hubSub:"NEAR · Relay",dst:u.token||"TARGET",dstSub:chn(u.chain)});}
   out.innerHTML='<div class="ok">Understood. Ready to pay with any coin.</div><dl>'+rows.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join("")+'</dl>';
  }catch(e){out.className="result show";out.innerHTML='<div class="bad">Couldn\\'t reach the server. Try again.</div>';}
 }
@@ -5938,7 +5941,8 @@ async function runTestPay(){
   if(my!==demoRun)return;
   out.className="result show";
   if(j.error){out.innerHTML='<div class="bad">'+esc(j.error)+'</div>';stopDemo();return;}
-  if(!j.deposit_address){out.innerHTML='<div class="ok">'+esc(j.message||"No swap needed.")+'</div>';stopDemo();return;}
+  if(!j.deposit_address){setWeb("idle",{badge:"NO SWAP NEEDED"});out.innerHTML='<div class="ok">'+esc(j.message||"No swap needed.")+'</div>';stopDemo();return;}
+  setWeb("waiting",{badge:"1/3 · QUOTE READY",src:"SOL",srcSub:"Solana",hubSub:"Test mode",dst:"0.01 USDC",dstSub:"Base"});
   const rows=[
    ["Agent sends",j.send_exactly+" "+(j.send_token?j.send_token.symbol:"")+" on "+chn(j.deposit_chain)],
    ["Recipient gets",j.recipient_receives_exactly||(j.estimated_amount_out+" "+(j.receive_token?j.receive_token.symbol:""))],
@@ -5954,8 +5958,9 @@ async function runTestPay(){
    try{
     const s=await (await fetch("/api/status?"+new URLSearchParams({deposit_address:j.deposit_address}))).json();
     if(my!==demoRun)return;
-    if(s.status==="PROCESSING"){dst.textContent="Test mode: 2/3 Deposit received, delivering…";}
+    if(s.status==="PROCESSING"){setWeb("delivering",{badge:"2/3 · DELIVERING"});dst.textContent="Test mode: 2/3 Deposit received, delivering…";}
     if(s.status==="SUCCESS"){
+      setWeb("paid",{badge:"3/3 · SETTLED"});
      dst.textContent="Test mode: 3/3 Paid! Fetching signed receipt…";
      tryBtn.disabled=false;tryBtn.textContent="Run 15s test payment";
      const r=await (await fetch("/api/receipt?"+new URLSearchParams({deposit_address:j.deposit_address}))).json();
@@ -5968,6 +5973,7 @@ async function runTestPay(){
        const v=await (await fetch("/api/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({receipt:r.receipt,signature:r.signature})})).json();
        vo.style.color=v.valid?"#5EEAD4":"#FCA5A5";
        vo.textContent=v.valid?"✓ "+v.message:v.message||"Invalid";
+       if(v.valid)setWeb("paid",{badge:"✓ VERIFIED · ML-DSA-44"});
       };
      }
      return;
@@ -8337,6 +8343,117 @@ const CHAIN_NAMES = { sol: "Solana", base: "Base", eth: "Ethereum", btc: "Bitcoi
 // Shared visual shell for /w, /pay, /limits, /sell and /terms: matches the homepage's brand palette & typography,
 // supports light and dark mode cleanly, and keeps every page crisp on 360px phones.
 const APP_FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">`;
+const ROUTE_WEB_CSS = `.rweb{position:relative;margin:14px 0 12px;padding:12px 14px 10px;border-radius:16px;background:radial-gradient(120% 100% at 50% 0%,#13254A 0%,#091228 64%,#060C1B 100%);border:1px solid rgba(56,189,248,.22);box-shadow:0 16px 36px -22px rgba(6,12,27,.85),inset 0 1px 0 rgba(255,255,255,.07);overflow:hidden;color:#E7ECF7}
+.rweb-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.rweb-title{display:inline-flex;align-items:center;gap:7px;font:600 10.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.11em;text-transform:uppercase;color:#93A8CE}
+.rweb-pulse{width:7px;height:7px;border-radius:999px;background:#38BDF8;box-shadow:0 0 10px #38BDF8;animation:rwPulse 1.8s ease-in-out infinite}
+.rweb-badge{font:600 10px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;padding:4px 8px;border-radius:999px;border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.12);color:#7DD3FC;white-space:nowrap}
+.rweb-svg{display:block;width:100%;height:auto;max-height:156px}
+.rweb-mesh{stroke:rgba(148,163,184,.16);stroke-width:1;fill:none}
+.rweb-spoke{stroke:rgba(56,189,248,.2);stroke-width:1;stroke-dasharray:3 4;fill:none}
+.rweb-flow{fill:none;stroke-linecap:round;stroke-width:2.2;stroke-dasharray:6 6;animation:rwDash 1.4s linear infinite;opacity:.85}
+.rweb-echo{fill:none;stroke:rgba(99,102,241,.35);stroke-width:1.1;stroke-dasharray:3 5}
+.rweb-pkt{opacity:.95}
+.rweb-burst{fill:none;stroke:#2DD4BF;stroke-width:1.4;opacity:0;transform-origin:230px 78px}
+.rweb-ring{fill:none;stroke:rgba(56,189,248,.14);stroke-width:1;stroke-dasharray:2 5}
+.rweb-orb{fill:rgba(125,211,252,.55)}
+.rweb-olbl{font:500 7.5px/1 "JetBrains Mono",ui-monospace,monospace;fill:#7D91B8;text-anchor:middle}
+.rweb-node{fill:rgba(11,21,45,.92);stroke:rgba(125,211,252,.32);stroke-width:1.2}
+.rweb-hub{fill:rgba(15,34,64,.96);stroke:rgba(45,212,191,.5);stroke-width:1.4}
+.rweb-subpill{fill:rgba(15,28,58,.9);stroke:rgba(129,140,248,.35);stroke-width:1}
+.rweb-k{font:600 7px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.1em;fill:#8FA3C7;text-anchor:middle}
+.rweb-v{font:700 11.5px/1 "Bricolage Grotesque","Instrument Sans",sans-serif;fill:#F8FAFC;text-anchor:middle}
+.rweb-s{font:500 8.5px/1 "JetBrains Mono",ui-monospace,monospace;fill:#7DD3FC;text-anchor:middle}
+.rweb[data-state="idle"] .rweb-flow{opacity:.52;animation-duration:2.6s}
+.rweb[data-state="waiting"] .rweb-badge{border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.12);color:#FDE68A}
+.rweb[data-state="waiting"] .rweb-pulse{background:#FBBF24;box-shadow:0 0 10px #FBBF24}
+.rweb[data-state="delivering"]{border-color:rgba(45,212,191,.45);box-shadow:0 18px 40px -20px rgba(20,184,166,.45),inset 0 1px 0 rgba(255,255,255,.1)}
+.rweb[data-state="delivering"] .rweb-badge{border-color:rgba(45,212,191,.5);background:rgba(20,184,166,.18);color:#5EEAD4}
+.rweb[data-state="delivering"] .rweb-pulse{background:#2DD4BF;box-shadow:0 0 12px #2DD4BF;animation-duration:.85s}
+.rweb[data-state="delivering"] .rweb-flow{stroke-width:2.7;animation-duration:.65s;opacity:1}
+.rweb[data-state="delivering"] .rweb-burst{animation:rwBurst 1.6s ease-out infinite}
+.rweb[data-state="paid"]{border-color:rgba(16,185,129,.52);box-shadow:0 18px 40px -20px rgba(16,185,129,.42),inset 0 1px 0 rgba(255,255,255,.1)}
+.rweb[data-state="paid"] .rweb-badge{border-color:rgba(52,211,153,.55);background:rgba(16,185,129,.2);color:#6EE7B7}
+.rweb[data-state="paid"] .rweb-pulse{background:#10B981;box-shadow:0 0 12px #10B981;animation:none}
+.rweb[data-state="paid"] .rweb-flow{stroke-dasharray:none;opacity:.95;animation:none}
+.rweb[data-state="paid"] .rweb-hub,.rweb[data-state="paid"] .rweb-node-dst{stroke:rgba(52,211,153,.7)}
+.rweb[data-state="error"]{border-color:rgba(251,113,133,.45)}
+.rweb[data-state="error"] .rweb-badge{border-color:rgba(251,113,133,.5);background:rgba(244,63,94,.16);color:#FDA4AF}
+.rweb[data-state="error"] .rweb-pulse{background:#FB7185;box-shadow:0 0 10px #FB7185;animation:none}
+.rweb[data-state="error"] .rweb-flow{opacity:.25;animation:none}
+@keyframes rwDash{to{stroke-dashoffset:-24}}
+@keyframes rwPulse{0%,100%{transform:scale(.92);opacity:.75}50%{transform:scale(1.18);opacity:1}}
+@keyframes rwBurst{0%{transform:scale(.78);opacity:.65}100%{transform:scale(1.65);opacity:0}}
+@media (prefers-reduced-motion:reduce){.rweb-pulse,.rweb-flow,.rweb-burst{animation:none}.rweb-pkt{display:none}}`;
+function routeWebHtml({ id = "rweb", src = "SOL", srcSub = "Solana", hubSub = "NEAR · Relay", dst = "USDC", dstSub = "Base", state = "waiting", badge = "AWAITING DEPOSIT" } = {}) {
+  const e = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const uid = e(id);
+  const a1 = `rw-a1-${uid}`, a2 = `rw-a2-${uid}`, gr = `rw-g-${uid}`, gl = `rw-gl-${uid}`;
+  return `<div class="rweb" id="${uid}" data-state="${e(state)}">
+  <div class="rweb-top">
+    <span class="rweb-title"><span class="rweb-pulse"></span>Cross-Chain Routing Web</span>
+    <span class="rweb-badge" id="${uid}-b">${e(badge)}</span>
+  </div>
+  <svg class="rweb-svg" viewBox="0 0 460 156" role="img" aria-label="Live cross-chain payment routing web">
+    <defs>
+      <linearGradient id="${gr}" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#38BDF8"/><stop offset="50%" stop-color="#2DD4BF"/><stop offset="100%" stop-color="#818CF8"/>
+      </linearGradient>
+      <radialGradient id="${gl}" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#2DD4BF" stop-opacity=".28"/><stop offset="100%" stop-color="#2DD4BF" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <circle cx="230" cy="78" r="66" fill="url(#${gl})"/>
+    <circle class="rweb-ring" cx="230" cy="78" r="46"/>
+    <circle class="rweb-ring" cx="230" cy="78" r="76"/>
+    <g class="rweb-mesh">
+      <line x1="28" y1="22" x2="64" y2="54"/><line x1="28" y1="22" x2="134" y2="24"/><line x1="134" y1="24" x2="166" y2="20"/><line x1="166" y1="20" x2="192" y2="20"/><line x1="134" y1="24" x2="184" y2="62"/>
+      <line x1="268" y1="20" x2="294" y2="20"/><line x1="294" y1="20" x2="328" y2="24"/><line x1="328" y1="24" x2="432" y2="22"/><line x1="432" y1="22" x2="396" y2="54"/><line x1="328" y1="24" x2="276" y2="62"/>
+      <line x1="28" y1="136" x2="64" y2="102"/><line x1="28" y1="136" x2="134" y2="134"/><line x1="134" y1="134" x2="168" y2="138"/><line x1="168" y1="138" x2="198" y2="134"/><line x1="134" y1="134" x2="184" y2="94"/>
+      <line x1="262" y1="134" x2="294" y2="138"/><line x1="294" y1="138" x2="328" y2="134"/><line x1="328" y1="134" x2="432" y2="136"/><line x1="432" y1="136" x2="396" y2="102"/><line x1="328" y1="134" x2="276" y2="94"/>
+    </g>
+    <line class="rweb-spoke" x1="230" y1="30" x2="230" y2="52"/>
+    <line class="rweb-spoke" x1="230" y1="104" x2="230" y2="124"/>
+    <path class="rweb-echo" d="M 118 82 C 142 114, 162 114, 184 82"/>
+    <path class="rweb-echo" d="M 276 82 C 298 114, 318 114, 342 82"/>
+    <path id="${a1}" class="rweb-flow" stroke="url(#${gr})" d="M 118 76 C 142 42, 162 42, 184 74"/>
+    <path id="${a2}" class="rweb-flow" stroke="url(#${gr})" d="M 276 74 C 298 42, 318 42, 342 76"/>
+    <circle class="rweb-pkt" r="3.4" fill="#38BDF8"><animateMotion dur="2.1s" repeatCount="indefinite"><mpath href="#${a1}"/></animateMotion></circle>
+    <circle class="rweb-pkt" r="3.4" fill="#2DD4BF"><animateMotion dur="2.1s" begin="1.05s" repeatCount="indefinite"><mpath href="#${a2}"/></animateMotion></circle>
+    <circle class="rweb-burst" cx="230" cy="78" r="32"/>
+    <g>
+      <circle class="rweb-orb" cx="28" cy="22" r="2.3"/><text class="rweb-olbl" x="28" y="15">TRX</text>
+      <circle class="rweb-orb" cx="134" cy="24" r="2.5"/><text class="rweb-olbl" x="134" y="16">ETH</text>
+      <circle class="rweb-orb" cx="166" cy="20" r="2.2"/><text class="rweb-olbl" x="166" y="12">POL</text>
+      <circle class="rweb-orb" cx="294" cy="20" r="2.2"/><text class="rweb-olbl" x="294" y="12">ARB</text>
+      <circle class="rweb-orb" cx="328" cy="24" r="2.5"/><text class="rweb-olbl" x="328" y="16">SUI</text>
+      <circle class="rweb-orb" cx="432" cy="22" r="2.3"/><text class="rweb-olbl" x="432" y="15">TON</text>
+      <circle class="rweb-orb" cx="28" cy="136" r="2.3"/><text class="rweb-olbl" x="28" y="149">BSC</text>
+      <circle class="rweb-orb" cx="134" cy="134" r="2.5"/><text class="rweb-olbl" x="134" y="148">BTC</text>
+      <circle class="rweb-orb" cx="168" cy="138" r="2.2"/><text class="rweb-olbl" x="168" y="151">AVAX</text>
+      <circle class="rweb-orb" cx="294" cy="138" r="2.2"/><text class="rweb-olbl" x="294" y="151">NEAR</text>
+      <circle class="rweb-orb" cx="328" cy="134" r="2.5"/><text class="rweb-olbl" x="328" y="148">OP</text>
+      <circle class="rweb-orb" cx="432" cy="136" r="2.3"/><text class="rweb-olbl" x="432" y="149">ZEC</text>
+    </g>
+    <rect class="rweb-subpill" x="190" y="11" width="80" height="19" rx="9.5"/>
+    <text class="rweb-k" x="230" y="23">NEAR INTENTS</text>
+    <rect class="rweb-subpill" x="197" y="124" width="66" height="19" rx="9.5"/>
+    <text class="rweb-k" x="230" y="136">RELAY v3</text>
+    <rect class="rweb-node" x="10" y="54" width="108" height="48" rx="12"/>
+    <text class="rweb-k" x="64" y="67">FROM</text>
+    <text class="rweb-v" id="${uid}-src" x="64" y="82">${e(src)}</text>
+    <text class="rweb-s" id="${uid}-srcsub" x="64" y="95">${e(srcSub)}</text>
+    <rect class="rweb-hub" x="184" y="52" width="92" height="52" rx="14"/>
+    <text class="rweb-k" x="230" y="67" style="fill:#5EEAD4">SWAP RIPPER</text>
+    <text class="rweb-v" x="230" y="81" style="font-size:10px">ZERO-CUSTODY</text>
+    <text class="rweb-s" id="${uid}-hubsub" x="230" y="95" style="fill:#A5B4FC">${e(hubSub)}</text>
+    <rect class="rweb-node rweb-node-dst" x="342" y="54" width="108" height="48" rx="12"/>
+    <text class="rweb-k" x="396" y="67">DELIVER</text>
+    <text class="rweb-v" id="${uid}-dst" x="396" y="82">${e(dst)}</text>
+    <text class="rweb-s" id="${uid}-dstsub" x="396" y="95" style="fill:#5EEAD4">${e(dstSub)}</text>
+  </svg>
+</div>`;
+}
 function appHead(title, desc, { width = 560, extraMeta = "", extraCss = "" } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${extraMeta}
 <title>${title}</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -8410,7 +8527,8 @@ function walletPage(p) {
     extraMeta: `<meta name="robots" content="noindex">`,
     extraCss: `.qr{background:#fff;border-radius:16px;padding:12px;max-width:256px;margin:16px auto 8px;border:1px solid #D5DBE7;box-shadow:0 10px 26px -14px rgba(20,33,61,.35)}.qr svg{display:block;width:100%;height:auto}
 .btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0 4px}.btns .btn{margin-top:0;flex:1 1 160px}
-.netpill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--soft);background:var(--well);border:1px solid var(--line);border-radius:999px;padding:4px 11px;margin:4px 4px 2px 0}`,
+.netpill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--soft);background:var(--well);border:1px solid var(--line);border-radius:999px;padding:4px 11px;margin:4px 4px 2px 0}
+${ROUTE_WEB_CSS}`,
   })}
 ${appTop("", "Non-custodial · Signed link")}
 ${p.t ? '<div class="warn bad"><b>Test payment.</b> Don\'t send anything: this is a practice payment with no real money.</div>' : ""}
@@ -8428,7 +8546,7 @@ ${p.m ? `<div class="lrow"><span>Memo</span><span style="display:inline-flex;ali
 <div class="lrow"><span>Network</span><span style="font-weight:600">${h(chain)}</span></div>
 ${p.rc ? `<div class="lrow" style="flex-direction:column;align-items:stretch;gap:4px"><span>Final recipient</span><code style="text-align:left">${h(p.rc)}</code></div>` : ""}
 </div>
-${expired ? '<p id="st" class="center muted"></p>' : '<div id="st" class="statusline"><span class="dot"></span><span>Waiting for your payment…</span></div>'}
+${expired ? '<p id="st" class="center muted"></p>' : (() => { const ro = prettyChains(p.ro || ""); const idx = ro.lastIndexOf(" on "); const left = idx > 0 ? ro.slice(0, idx).trim() : ro; const dstTok = left.split(/\s+/).slice(-2).join(" ") || "TARGET"; const dstCh = idx > 0 ? ro.slice(idx + 4).trim() : "Destination"; return routeWebHtml({ id: "wweb", src: p.s || "PAY", srcSub: chain, hubSub: p.r === "fast" ? "Relay · ~1s" : (p.t ? "Test mode" : "NEAR Intents"), dst: dstTok, dstSub: dstCh, state: "waiting", badge: "AWAITING DEPOSIT" }); })() + '\n<div id="st" class="statusline"><span class="dot"></span><span>Waiting for your payment…</span></div>'}
 <p class="muted" style="margin:10px 0 0">${hasDl ? `Send before <span id="dl" data-t="${h(p.e)}">${h(new Date(dlMs).toUTCString())}</span>. ` : "Send it right away: this quote is short-lived. "}Send exactly this amount of ${h(p.s)} on ${h(chain)}. A different token, network or amount can be lost or refunded.</p>
 </div>
 <div class="warn">Your AI agent set up this payment using Swap Ripper. Only approve it if you asked for it and you trust the recipient. Swap Ripper never holds your money. <a href="/terms" style="color:inherit">Terms</a></div>
@@ -8439,10 +8557,11 @@ const dl=document.getElementById("dl");if(dl)try{dl.textContent=new Date(dl.data
 document.querySelectorAll(".copy").forEach((b)=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.c);b.textContent="Copied ✓";setTimeout(()=>b.textContent="Copy",1500);}catch{}});
 ${expired ? "" : `const st=document.getElementById("st");
 const poll=async()=>{try{const s=await (await fetch("/api/status?"+new URLSearchParams({deposit_address:${JSON.stringify(p.to).replace(/</g, "\\u003c").replace(/>/g, "\\u003e")},deposit_memo:${JSON.stringify(p.m || "").replace(/</g, "\\u003c").replace(/>/g, "\\u003e")},route:${JSON.stringify(p.r || "").replace(/</g, "\\u003c").replace(/>/g, "\\u003e")},wait_seconds:20}))).json();
-if(s.status==="SUCCESS"){st.innerHTML='<span class="ok">✓ Paid. The recipient has been paid.</span>';return;}
-if(s.status==="REFUNDED"||s.status==="FAILED"){st.innerHTML='<span class="err">'+(s.meaning||("Status: "+s.status)).replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span>';return;}
-if(s.status==="PROCESSING"||s.status==="KNOWN_DEPOSIT_TX")st.innerHTML='<span class="dot"></span><span>Payment received, delivering…</span>';
-if(s.status==="INCOMPLETE_DEPOSIT")st.textContent=s.meaning||"Deposit was incomplete.";}catch{}setTimeout(poll,4000);};poll();`}
+const rw=(st,b)=>{const w=document.getElementById("wweb");if(w){w.dataset.state=st;const lb=document.getElementById("wweb-b");if(lb)lb.textContent=b;}};
+if(s.status==="SUCCESS"){rw("paid","PAID");st.innerHTML='<span class="ok">✓ Paid. The recipient has been paid.</span>';return;}
+if(s.status==="REFUNDED"||s.status==="FAILED"){rw("error",s.status||"FAILED");st.innerHTML='<span class="err">'+(s.meaning||("Status: "+s.status)).replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span>';return;}
+if(s.status==="PROCESSING"||s.status==="KNOWN_DEPOSIT_TX"){rw("delivering","DELIVERING");st.innerHTML='<span class="dot"></span><span>Payment received, delivering…</span>';}
+if(s.status==="INCOMPLETE_DEPOSIT"){rw("waiting","INCOMPLETE DEPOSIT");st.textContent=s.meaning||"Deposit was incomplete.";}}catch{}setTimeout(poll,4000);};poll();`}
 </script></body></html>`;
 }
 
@@ -8732,7 +8851,8 @@ function payPage(origin, q) {
     width: 520,
     extraCss: `.row .mono{flex:1}.netpill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--soft);background:var(--well);border:1px solid var(--line);border-radius:999px;padding:4px 11px}
 #rf{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
-.kicker{margin:0 0 2px;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;font-weight:600;color:var(--soft)}`,
+.kicker{margin:0 0 2px;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;font-weight:600;color:var(--soft)}
+${ROUTE_WEB_CSS}`,
   })}
 ${appTop("pay", builder ? "" : "Non-custodial checkout")}
 ${isTest ? '<div class="warn bad"><b>Test payment link.</b> Don\'t send real funds: this runs in test mode and completes automatically in ~15 seconds.</div>' : ""}
@@ -8793,6 +8913,28 @@ if (!C.to) {
     btn.disabled = false;
     if (j.error) { out.innerHTML = '<p class="err" style="margin-top:12px">' + e(j.error) + '</p>'; return; }
     btn.classList.add("hide");
+    const payWebHtml = (src, srcSub, hubSub, dst, dstSub) =>
+      '<div class="rweb" id="pweb" data-state="waiting">' +
+      '<div class="rweb-top"><span class="rweb-title"><span class="rweb-pulse"></span>Cross-Chain Routing Web</span><span class="rweb-badge" id="pweb-b">AWAITING DEPOSIT</span></div>' +
+      '<svg class="rweb-svg" viewBox="0 0 460 156" role="img" aria-label="Live cross-chain payment routing web">' +
+      '<defs><linearGradient id="rw-gp" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#38BDF8"/><stop offset="50%" stop-color="#2DD4BF"/><stop offset="100%" stop-color="#818CF8"/></linearGradient>' +
+      '<radialGradient id="rw-glp" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#2DD4BF" stop-opacity=".28"/><stop offset="100%" stop-color="#2DD4BF" stop-opacity="0"/></radialGradient></defs>' +
+      '<circle cx="230" cy="78" r="66" fill="url(#rw-glp)"/><circle class="rweb-ring" cx="230" cy="78" r="46"/><circle class="rweb-ring" cx="230" cy="78" r="76"/>' +
+      '<g class="rweb-mesh"><line x1="28" y1="22" x2="64" y2="54"/><line x1="28" y1="22" x2="134" y2="24"/><line x1="134" y1="24" x2="166" y2="20"/><line x1="166" y1="20" x2="192" y2="20"/><line x1="134" y1="24" x2="184" y2="62"/><line x1="268" y1="20" x2="294" y2="20"/><line x1="294" y1="20" x2="328" y2="24"/><line x1="328" y1="24" x2="432" y2="22"/><line x1="432" y1="22" x2="396" y2="54"/><line x1="328" y1="24" x2="276" y2="62"/><line x1="28" y1="136" x2="64" y2="102"/><line x1="28" y1="136" x2="134" y2="134"/><line x1="134" y1="134" x2="168" y2="138"/><line x1="168" y1="138" x2="198" y2="134"/><line x1="134" y1="134" x2="184" y2="94"/><line x1="262" y1="134" x2="294" y2="138"/><line x1="294" y1="138" x2="328" y2="134"/><line x1="328" y1="134" x2="432" y2="136"/><line x1="432" y1="136" x2="396" y2="102"/><line x1="328" y1="134" x2="276" y2="94"/></g>' +
+      '<line class="rweb-spoke" x1="230" y1="30" x2="230" y2="52"/><line class="rweb-spoke" x1="230" y1="104" x2="230" y2="124"/>' +
+      '<path class="rweb-echo" d="M 118 82 C 142 114, 162 114, 184 82"/><path class="rweb-echo" d="M 276 82 C 298 114, 318 114, 342 82"/>' +
+      '<path id="rw-p1" class="rweb-flow" stroke="url(#rw-gp)" d="M 118 76 C 142 42, 162 42, 184 74"/>' +
+      '<path id="rw-p2" class="rweb-flow" stroke="url(#rw-gp)" d="M 276 74 C 298 42, 318 42, 342 76"/>' +
+      '<circle class="rweb-pkt" r="3.4" fill="#38BDF8"><animateMotion dur="2.1s" repeatCount="indefinite"><mpath href="#rw-p1"/></animateMotion></circle>' +
+      '<circle class="rweb-pkt" r="3.4" fill="#2DD4BF"><animateMotion dur="2.1s" begin="1.05s" repeatCount="indefinite"><mpath href="#rw-p2"/></animateMotion></circle>' +
+      '<circle class="rweb-burst" cx="230" cy="78" r="32"/>' +
+      '<g><circle class="rweb-orb" cx="28" cy="22" r="2.3"/><text class="rweb-olbl" x="28" y="15">TRX</text><circle class="rweb-orb" cx="134" cy="24" r="2.5"/><text class="rweb-olbl" x="134" y="16">ETH</text><circle class="rweb-orb" cx="166" cy="20" r="2.2"/><text class="rweb-olbl" x="166" y="12">POL</text><circle class="rweb-orb" cx="294" cy="20" r="2.2"/><text class="rweb-olbl" x="294" y="12">ARB</text><circle class="rweb-orb" cx="328" cy="24" r="2.5"/><text class="rweb-olbl" x="328" y="16">SUI</text><circle class="rweb-orb" cx="432" cy="22" r="2.3"/><text class="rweb-olbl" x="432" y="15">TON</text><circle class="rweb-orb" cx="28" cy="136" r="2.3"/><text class="rweb-olbl" x="28" y="149">BSC</text><circle class="rweb-orb" cx="134" cy="134" r="2.5"/><text class="rweb-olbl" x="134" y="148">BTC</text><circle class="rweb-orb" cx="168" cy="138" r="2.2"/><text class="rweb-olbl" x="168" y="151">AVAX</text><circle class="rweb-orb" cx="294" cy="138" r="2.2"/><text class="rweb-olbl" x="294" y="151">NEAR</text><circle class="rweb-orb" cx="328" cy="134" r="2.5"/><text class="rweb-olbl" x="328" y="148">OP</text><circle class="rweb-orb" cx="432" cy="136" r="2.3"/><text class="rweb-olbl" x="432" y="149">ZEC</text></g>' +
+      '<rect class="rweb-subpill" x="190" y="11" width="80" height="19" rx="9.5"/><text class="rweb-k" x="230" y="23">NEAR INTENTS</text>' +
+      '<rect class="rweb-subpill" x="197" y="124" width="66" height="19" rx="9.5"/><text class="rweb-k" x="230" y="136">RELAY v3</text>' +
+      '<rect class="rweb-node" x="10" y="54" width="108" height="48" rx="12"/><text class="rweb-k" x="64" y="67">FROM</text><text class="rweb-v" x="64" y="82">' + e(src) + '</text><text class="rweb-s" x="64" y="95">' + e(srcSub) + '</text>' +
+      '<rect class="rweb-hub" x="184" y="52" width="92" height="52" rx="14"/><text class="rweb-k" x="230" y="67" style="fill:#5EEAD4">SWAP RIPPER</text><text class="rweb-v" x="230" y="81" style="font-size:10px">ZERO-CUSTODY</text><text class="rweb-s" x="230" y="95" style="fill:#A5B4FC">' + e(hubSub) + '</text>' +
+      '<rect class="rweb-node rweb-node-dst" x="342" y="54" width="108" height="48" rx="12"/><text class="rweb-k" x="396" y="67">DELIVER</text><text class="rweb-v" x="396" y="82">' + e(dst) + '</text><text class="rweb-s" x="396" y="95" style="fill:#5EEAD4">' + e(dstSub) + '</text>' +
+      '</svg></div>';
     out.innerHTML = (j.test ? '<div class="warn bad" style="margin-top:14px"><b>TEST MODE:</b> do not send real funds. This test payment completes automatically in ~15s.</div>' : '') +
       (j.wallet_link ? '<a class="btn" href="' + e(j.wallet_link) + '" style="margin-top:14px">Open QR code &amp; wallet app →</a>' : '') +
       '<div class="box">' +
@@ -8802,16 +8944,18 @@ if (!C.to) {
       (j.deposit_memo ? '<div class="lrow"><span>Memo (required)</span><span style="display:inline-flex;align-items:center;gap:8px"><code>' + e(j.deposit_memo) + '</code>' + copyBtn(j.deposit_memo) + '</span></div>' : '') +
       '</div>' +
       '<p class="muted">' + (j.deadline && Number.isFinite(Date.parse(j.deadline)) ? 'Send before ' + e(new Date(j.deadline).toLocaleString()) : 'Send it right away') + '. Recipient gets exactly <b>' + e(amount) + ' ' + e(C.token) + '</b>.</p>' +
+      payWebHtml((j.send_token && j.send_token.symbol) || ps, cn(j.deposit_chain || pc), j.route === "fast" ? "Relay · ~1s" : (j.test ? "Test mode" : "NEAR Intents"), amount + " " + C.token, cn(C.chain)) +
       '<div id="st" class="statusline"><span class="dot"></span><span>Waiting for your payment…</span></div>';
     out.scrollIntoView({ behavior: "smooth", block: "nearest" });
     const st = document.getElementById("st");
+    const rw = (ws, b) => { const w = document.getElementById("pweb"); if (w) { w.dataset.state = ws; const lb = document.getElementById("pweb-b"); if (lb) lb.textContent = b; } };
     const poll = async () => {
       try {
         const s = await (await fetch("/api/status?" + new URLSearchParams({ deposit_address: j.deposit_address, deposit_memo: j.deposit_memo || "", route: j.route || "", wait_seconds: 20 }))).json();
-        if (s.status === "SUCCESS") { st.innerHTML = '<span class="ok">✅ Paid! The recipient received ' + e(amount) + ' ' + e(C.token) + '.</span>'; return; }
-        if (s.status === "REFUNDED" || s.status === "FAILED") { st.innerHTML = '<span class="err">' + e(s.meaning) + '</span>'; return; }
-        if (s.status === "PROCESSING" || s.status === "KNOWN_DEPOSIT_TX") st.innerHTML = '<span class="dot"></span><span>Payment received, delivering…</span>';
-        if (s.status === "INCOMPLETE_DEPOSIT") st.textContent = "⚠️ " + s.meaning;
+        if (s.status === "SUCCESS") { rw("paid", "PAID"); st.innerHTML = '<span class="ok">✅ Paid! The recipient received ' + e(amount) + ' ' + e(C.token) + '.</span>'; return; }
+        if (s.status === "REFUNDED" || s.status === "FAILED") { rw("error", s.status || "FAILED"); st.innerHTML = '<span class="err">' + e(s.meaning) + '</span>'; return; }
+        if (s.status === "PROCESSING" || s.status === "KNOWN_DEPOSIT_TX") { rw("delivering", "DELIVERING"); st.innerHTML = '<span class="dot"></span><span>Payment received, delivering…</span>'; }
+        if (s.status === "INCOMPLETE_DEPOSIT") { rw("waiting", "INCOMPLETE DEPOSIT"); st.textContent = "⚠️ " + s.meaning; }
       } catch {}
       setTimeout(poll, 3000);
     };
