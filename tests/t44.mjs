@@ -32,10 +32,11 @@ globalThis.fetch = async (u) => {
     }
     return new Response(JSON.stringify({ quote: { depositAddress: "0x" + "ab".repeat(20), amountIn: "10000000", amountInFormatted: "10", amountOutFormatted: "9.95", amountInUsd: "10", amountOutUsd: "9.95", minAmountOut: "not-a-number", deadline: "not-a-date" } }));
   }
-  if (url.includes("api.relay.link/quote/v2")) {
+  if (url.includes("api.relay.link/quote/v3")) {
     if (relayMode === "ok") {
       return new Response(JSON.stringify({
-        steps: [{ depositAddress: "0x" + "cd".repeat(20), requestId: "req1" }],
+        requestId: "req1",
+        steps: [{ id: "deposit", kind: "deposit", depositAddress: { address: "0x" + "cd".repeat(20), type: "strict" } }],
         details: { currencyIn: { amount: "10000000", amountFormatted: "10", amountUsd: "10" }, currencyOut: { amountFormatted: "9.98", amountUsd: "9.98", minimumAmount: "9900000" }, timeEstimate: 2 },
       }));
     }

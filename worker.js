@@ -1454,14 +1454,16 @@ function relayCurrency(t) {
   return t.contractAddress || null;
 }
 const relayAddr = (ch, given) => given || (ch === "sol" ? RELAY_PLACEHOLDER.sol : ch === "btc" ? RELAY_PLACEHOLDER.btc : RELAY_PLACEHOLDER.evm);
-async function relayDirectOut(src, dst, units, recipient, refund) {
+async function relayDirectOut(c, src, dst, units, recipient, refund) {
   const oc = relayCurrency(src), dc = relayCurrency(dst);
   if (!oc || !dc) return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 3500);
   try {
-    const r = await fetch(`${RELAY_API}/quote/v2`, { method: "POST", signal: ctl.signal,
-      headers: { "Content-Type": "application/json" },
+    const headers = { "Content-Type": "application/json" };
+    if (c && c.relayKey) headers["x-api-key"] = c.relayKey;
+    const r = await fetch(`${RELAY_API}/quote/v3`, { method: "POST", signal: ctl.signal,
+      headers,
       body: JSON.stringify({ user: relayAddr(src.blockchain, refund), recipient: relayAddr(dst.blockchain, recipient),
         originChainId: RELAY_CHAIN[src.blockchain], destinationChainId: RELAY_CHAIN[dst.blockchain],
         originCurrency: oc, destinationCurrency: dc, amount: units, tradeType: "EXACT_INPUT" }) });
@@ -1509,9 +1511,10 @@ async function fastSwap(c, a, src, dst, units, recipient, refund, exactOutput, b
     originCurrency: oc, destinationCurrency: dc, amount: units, tradeType: exactOutput ? "EXACT_OUTPUT" : "EXACT_INPUT",
     useDepositAddress: true, strict: true, refundTo: refund, appFees: [{ recipient: c.relayFeeTo, fee: String(bps) }] };
   if (a.slippage_bps) body.slippageTolerance = String(clampSlip(a.slippage_bps));
-  const j = await relayCall(c, "/quote/v2", { method: "POST", body: JSON.stringify(body) });
-  const step = (j.steps || []).find((x) => x.depositAddress) || {};
-  const dep = step.depositAddress;
+  const j = await relayCall(c, "/quote/v3", { method: "POST", body: JSON.stringify(body) });
+  const step = (j.steps || []).find((x) => x && x.depositAddress) || {};
+  const rawDep = step.depositAddress ?? j.depositAddress;
+  const dep = typeof rawDep === "string" ? rawDep : (rawDep && typeof rawDep.address === "string" ? rawDep.address : null);
   const d = j.details || {};
   const cin = d.currencyIn || {}, cout = d.currencyOut || {};
   if (!dep || !cin.amountFormatted) throw new UserError("the fast network did not return a deposit address; try again or leave out speed='fast'");
@@ -1578,7 +1581,7 @@ async function getQuote(c, a) {
   const recipient = exact ? checkAddress(a.recipient, dst.blockchain, "recipient") : placeholder;
   const refund = exact ? checkAddress(a.refund_address, src.blockchain, "refund_address") : placeholder;
   const relayP = a._noMarket ? Promise.resolve(null)
-    : relayDirectOut(src, dst, units, exact ? recipient : null, exact ? refund : null);
+    : relayDirectOut(c, src, dst, units, exact ? recipient : null, exact ? refund : null);
   const q = await oneclick(c, "/v0/quote",
     quoteBody(c, src, dst, units, recipient, refund, true, slip, !exact, { referrer: a.referrer, bps: effectiveBps(c, usd) }));
   const qq = q.quote || {};
