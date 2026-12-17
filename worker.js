@@ -5933,7 +5933,7 @@ ${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEA
 </div>
 <pre id="code"></pre>
 </div>
-<details><summary>All ${TOOLS.length} tools</summary><table>${toolRows}</table></details>
+<details><summary>All ${TOOLS.length} tools</summary><p class="small" style="margin:0 0 10px">These are <b>AI-agent commands (MCP tools)</b> — your agent calls them automatically once you connect <code>${origin}/mcp/full</code> (no clicking needed). Looking to use Swap Ripper yourself? Open <a href="/pay">Swap / Pay</a>, <a href="/limits">Spending limits</a>, <a href="/sell">Sell your API</a>, or <a href="/verify">Verify receipt</a>.</p><table>${toolRows}</table></details>
 <details><summary>REST endpoints and docs</summary><ul class="small"><li>OpenAPI spec: <a href="/openapi.json">/openapi.json</a></li><li>Agent card: <a href="/.well-known/agent.json">/.well-known/agent.json</a></li><li>Official MCP Registry: <a href="https://registry.modelcontextprotocol.io/v0/servers?search=swap-ripper">io.github.swapripper/swap-ripper</a></li></ul></details>
 </div></section>
 
@@ -8734,7 +8734,7 @@ function termsPage(origin) {
 ${appTop("terms")}
 <div class="card accent doc">
 <h1>Terms of Service</h1>
-<p class="muted" style="margin:0 0 12px">Last updated: November 29, 2026</p>
+<p class="muted" style="margin:0 0 12px">Last updated: December 17, 2026</p>
 
 <div class="summary"><b>The short version.</b>
 <ul style="margin:8px 0 0">
