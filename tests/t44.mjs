@@ -140,7 +140,7 @@ for (const withDO of [true, false]) {
   const st = await req(env, "/api/policy", { policy_id: pol.j.policy_id, admin_key: pol.j.admin_key });
   const wlPath = new URL(ok.j.wallet_link).pathname;
   const page = await req(env, wlPath);
-  ck("exact receives populated in pending_approvals and wallet_link", st.j.pending_approvals[0].receives === "20 USDC on base" && String(page.j).includes("20 USDC on base") && !String(page.j).includes("about 20"), JSON.stringify(st.j.pending_approvals[0]));
+  ck("exact receives populated in pending_approvals and wallet_link", st.j.pending_approvals[0].receives === "20 USDC on base" && String(page.j).includes("20 USDC on Base") && !String(page.j).includes("about 20"), JSON.stringify(st.j.pending_approvals[0]));
 }
 
 // 5. Direct-payment request_id idempotency on policy connections

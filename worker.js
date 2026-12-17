@@ -8056,6 +8056,8 @@ function qrSvg(text) {
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + m} ${y + m}h1v1h-1z`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges" role="img" aria-label="QR code to pay"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#14213D"/></svg>`;
 }
+// Page text: "20 USDC on base" / "3 USDC@base" -> "20 USDC on Base". Agent-facing replies keep the codes.
+const prettyChains = (t) => String(t || "").replace(/(\s+on\s+|@)([a-z]+)\b/g, (m, sep, c) => (CHAIN_NAMES[c] ? " on " + CHAIN_NAMES[c] : m));
 const CHAIN_NAMES = { sol: "Solana", base: "Base", eth: "Ethereum", btc: "Bitcoin", arb: "Arbitrum", op: "Optimism", pol: "Polygon", bsc: "BNB Chain", avax: "Avalanche",
   gnosis: "Gnosis", bera: "Berachain", near: "NEAR", tron: "Tron", zec: "Zcash", doge: "Dogecoin", xrp: "XRP Ledger", ton: "TON", sui: "Sui", ltc: "Litecoin", aptos: "Aptos" };
 // Shared visual shell for /w, /pay, /limits, /sell and /terms: matches the homepage's brand palette & typography,
@@ -8141,7 +8143,7 @@ ${p.ap ? '<div class="warn"><b>Your approval is needed.</b> This payment is over
 <div class="card accent">
 <p class="muted" style="margin:0 0 2px;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;font-weight:600">Approve a payment</p>
 <p class="big">${h(p.a)} ${h(p.s)}</p>
-<p class="muted" style="margin:4px 0 0"><span class="netpill">on ${h(chain)}</span>${p.ro ? ` · the recipient gets <b>${h(p.ro)}</b>` : ""}</p>
+<p class="muted" style="margin:4px 0 0"><span class="netpill">on ${h(chain)}</span>${p.ro ? ` · the recipient gets <b>${h(prettyChains(p.ro))}</b>` : ""}</p>
 ${expired ? '<div class="warn bad" style="margin-top:14px"><b>This payment has expired.</b> Don\'t send anything. Ask your agent to set up a new one.</div>' : pay}
 ${p.m ? `<div class="warn bad"><b>Memo required: ${h(p.m)}</b>. Include this memo when you send, or the funds may be lost.</div>` : ""}
 <div class="box">
@@ -8365,6 +8367,11 @@ const post=async(p,b)=>(await fetch(p,{method:"POST",headers:{"Content-Type":"ap
 const v=(id)=>document.getElementById(id).value.trim();
 // Totals are tracked to a millionth of a dollar; show cents unless the amount is under a cent.
 const usd=(n)=>{n=Number(n)||0;return n>0&&n<0.01?n.toFixed(6).replace(/0+$/,""):n.toFixed(2).replace(/\\.00$/,"");};
+const NAMES=${JSON.stringify(CHAIN_NAMES)};
+// Short local time, e.g. "Dec 3, 9:56 PM" (fits on one line on a phone).
+const when=(iso)=>{const d=new Date(iso);return isNaN(d)?"":d.toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});};
+// "20 USDC on base" / "3 USDC@base" -> "20 USDC on Base"
+const nice=(t)=>String(t??"").replace(/(\\s+on\\s+|@)([a-z]+)\\b/g,(m,sep,c)=>NAMES[c]?" on "+NAMES[c]:m);
 const remoteUrl=(pid,ak)=>location.origin+"/limits#p="+encodeURIComponent(pid)+"&k="+encodeURIComponent(ak);
 const parseHash=(h)=>{const m=String(h||"").match(/^#?p=(pol_[a-z0-9]{14})&k=(adm_[a-z0-9]{24})$/);return m?{pid:m[1],ak:m[2]}:null;};
 const csvCell=(x)=>{let s=String(x??"");if(/^[=+\\-@\\t\\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
@@ -8386,9 +8393,9 @@ document.getElementById("mk").onclick=async()=>{const o=document.getElementById(
  document.getElementById("copyrc").onclick=async(ev)=>{try{await navigator.clipboard.writeText(ru);ev.target.textContent="Copied ✓";setTimeout(()=>ev.target.textContent="Copy remote link",1500);}catch{}};};
 const show=(j)=>{const o=document.getElementById("sout");if(j.error){o.innerHTML='<p class="err">'+e(j.error)+'</p>';return;}
  let h='<p>'+(j.limits?('Spent today: <b>$'+e(usd(j.spent_today_usd))+'</b> · left: <b>$'+e(usd(j.left_today_usd))+'</b> · '+(j.limits.enabled?'<span class="ok">ON</span>':'<span class="err">OFF</span>')):e(j.message))+'</p>';
- if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td>'+e(x.at.slice(0,16).replace("T"," "))+'</td><td>$'+e(x.usd)+'</td><td>'+e(x.receive)+'</td></tr>').join("")+'</table>';
+ if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td>'+e(when(x.at))+'</td><td>$'+e(x.usd)+'</td><td>'+e(nice(x.receive))+'</td></tr>').join("")+'</table>';
  else if(j.log)h+='<p class="muted">No payments yet.</p>';
- if(j.pending_approvals&&j.pending_approvals.length)h+='<h2>Waiting for your approval</h2><table>'+j.pending_approvals.map(x=>'<tr><td>'+e(String(x.at||"").slice(0,16).replace("T"," "))+'</td><td>$'+e(x.usd)+(x.test?' (test)':'')+'</td><td>'+e(x.receives||x.send)+'</td><td>'+(/^https:\\/\\/[^\\s"<>]+\\/w\\//.test(x.wallet_link||"")?'<a href="'+e(x.wallet_link)+'" target="_blank" rel="noopener">Review &amp; approve</a>':'')+'</td></tr>').join("")+'</table><p class="muted">Only approve payments you expect. Paid or refused ones stay listed until they expire.</p>';
+ if(j.pending_approvals&&j.pending_approvals.length)h+='<h2>Waiting for your approval</h2><table>'+j.pending_approvals.map(x=>'<tr><td>'+e(when(x.at))+'</td><td>$'+e(x.usd)+(x.test?' (test)':'')+'</td><td>'+e(nice(x.receives||x.send))+'</td><td>'+(/^https:\\/\\/[^\\s"<>]+\\/w\\//.test(x.wallet_link||"")?'<a href="'+e(x.wallet_link)+'" target="_blank" rel="noopener">Review &amp; approve</a>':'')+'</td></tr>').join("")+'</table><p class="muted">Only approve payments you expect. Paid or refused ones stay listed until they expire.</p>';
  o.innerHTML=h;};
 const renderRemote=(j)=>{
  const b=document.getElementById("rbody"),badge=document.getElementById("rbadge"),title=document.getElementById("rtitle"),sub=document.getElementById("rsub");
@@ -8411,11 +8418,11 @@ const renderRemote=(j)=>{
  h+='</div>';
  if(j.pending_approvals&&j.pending_approvals.length){
   h+='<h2 style="margin-top:20px">Waiting for your approval ('+j.pending_approvals.length+')</h2>';
-  h+=j.pending_approvals.map(x=>'<div class="apr"><div class="row" style="justify-content:space-between"><b style="font-size:17px">$'+e(x.usd)+(x.test?' (test)':'')+'</b><span class="muted">'+e(String(x.at||"").slice(0,16).replace("T"," "))+' UTC</span></div><div style="margin-top:4px;font-weight:500">'+e(x.receives||x.send)+'</div>'+(x.recipient?'<div class="muted" style="word-break:break-all;margin-top:3px">To: '+e(x.recipient)+'</div>':'')+(/^https:\\/\\/[^\\s"<>]+\\/w\\//.test(x.wallet_link||"")?'<a class="btn" href="'+e(x.wallet_link)+'" target="_blank" rel="noopener">Review &amp; approve in wallet →</a>':'')+'</div>').join("");
+  h+=j.pending_approvals.map(x=>'<div class="apr"><div class="row" style="justify-content:space-between"><b style="font-size:17px">$'+e(x.usd)+(x.test?' (test)':'')+'</b><span class="muted">'+e(when(x.at))+'</span></div><div style="margin-top:4px;font-weight:500">'+e(nice(x.receives||x.send))+'</div>'+(x.recipient?'<div class="muted" style="word-break:break-all;margin-top:3px">To: '+e(x.recipient)+'</div>':'')+(/^https:\\/\\/[^\\s"<>]+\\/w\\//.test(x.wallet_link||"")?'<a class="btn" href="'+e(x.wallet_link)+'" target="_blank" rel="noopener">Review &amp; approve in wallet →</a>':'')+'</div>').join("");
   h+='<p class="muted">Only approve payments you expect. Paid or refused ones stay listed until they expire.</p>';
  }
  h+='<h2 style="margin-top:20px">Recent spending</h2>';
- if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td class="muted">'+e(String(x.at||"").slice(0,16).replace("T"," "))+'</td><td><b>$'+e(x.usd)+'</b></td><td>'+e(x.receive)+'</td></tr>').join("")+'</table>';
+ if(j.log&&j.log.length)h+='<table>'+j.log.map(x=>'<tr><td class="muted">'+e(when(x.at))+'</td><td><b>$'+e(x.usd)+'</b></td><td>'+e(nice(x.receive))+'</td></tr>').join("")+'</table>';
  else h+='<p class="muted">No payments yet.</p>';
  b.innerHTML=h;
  document.getElementById("rtog").onclick=async(ev)=>{ev.target.disabled=true;try{const r=await post("/api/policy_enabled",{policy_id:rCred.pid,admin_key:rCred.ak,enabled:!on});if(r.error){b.innerHTML='<p class="err">'+e(r.error)+'</p>';return;}await loadRemote();}catch{ev.target.disabled=false;}};

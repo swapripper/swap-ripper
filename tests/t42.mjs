@@ -37,7 +37,9 @@ const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<"
 const showExpr = showSrc.trim().replace(/^const show=/, "").replace(/;\s*$/, "");
 const usdLine = js.split("\n").find((l) => l.startsWith("const usd=")) || "const usd=(n)=>String(n);";
 const usd = new Function(usdLine.replace(/^const usd=/, "return ").replace(/;$/, ""))();
-new Function("document", "e", "usd", "j", "return (" + showExpr + ")(j);")(document, e, usd, own.data);
+const when = (iso) => String(iso || "").slice(0, 16).replace("T", " ");
+const nice = (t) => String(t ?? "");
+new Function("document", "e", "usd", "when", "nice", "j", "return (" + showExpr + ")(j);")(document, e, usd, when, nice, own.data);
 ck("/limits page renders the pending approval with a review link", /Waiting for your approval/.test(sout.innerHTML) && /href="https:\/\/x\.dev\/w\/[^"]+"[^>]*>Review &amp; approve/.test(sout.innerHTML), sout.innerHTML.slice(0, 300));
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);
