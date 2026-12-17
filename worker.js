@@ -8386,6 +8386,7 @@ button:disabled{opacity:.5;cursor:not-allowed;transform:none;filter:none}
 table{width:100%;font-size:13px;border-collapse:collapse}td{border-top:1px solid var(--line);padding:8px 5px;vertical-align:top}
 footer.foot{margin-top:24px;padding-top:16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--soft);line-height:1.55}footer.foot a{color:var(--soft)}
 @media (max-width:460px){.card{padding:18px}.stack2{flex-direction:column;align-items:stretch}}
+@media (max-width:520px){header.top{flex-wrap:wrap;gap:8px}nav.links{flex-wrap:nowrap;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;scrollbar-width:none}nav.links::-webkit-scrollbar{display:none}nav.links a{white-space:nowrap;flex:none}}
 ${extraCss}
 </style></head><body><div class="wrap">`;
 }
@@ -8409,7 +8410,7 @@ function walletPage(p) {
     extraMeta: `<meta name="robots" content="noindex">`,
     extraCss: `.qr{background:#fff;border-radius:16px;padding:12px;max-width:256px;margin:16px auto 8px;border:1px solid #D5DBE7;box-shadow:0 10px 26px -14px rgba(20,33,61,.35)}.qr svg{display:block;width:100%;height:auto}
 .btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0 4px}.btns .btn{margin-top:0;flex:1 1 160px}
-.netpill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--soft);background:var(--well);border:1px solid var(--line);border-radius:999px;padding:4px 11px;margin:4px 0 2px}`,
+.netpill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--soft);background:var(--well);border:1px solid var(--line);border-radius:999px;padding:4px 11px;margin:4px 4px 2px 0}`,
   })}
 ${appTop("", "Non-custodial · Signed link")}
 ${p.t ? '<div class="warn bad"><b>Test payment.</b> Don\'t send anything: this is a practice payment with no real money.</div>' : ""}
@@ -8730,6 +8731,7 @@ function payPage(origin, q) {
   return `${appHead(`${title} · Swap Ripper`, "Pay with any crypto on any chain. The recipient gets exactly what they asked for. Non-custodial.", {
     width: 520,
     extraCss: `.row .mono{flex:1}.netpill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--soft);background:var(--well);border:1px solid var(--line);border-radius:999px;padding:4px 11px}
+#rf{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
 .kicker{margin:0 0 2px;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;font-weight:600;color:var(--soft)}`,
   })}
 ${appTop("pay", builder ? "" : "Non-custodial checkout")}
@@ -8801,6 +8803,7 @@ if (!C.to) {
       '</div>' +
       '<p class="muted">' + (j.deadline && Number.isFinite(Date.parse(j.deadline)) ? 'Send before ' + e(new Date(j.deadline).toLocaleString()) : 'Send it right away') + '. Recipient gets exactly <b>' + e(amount) + ' ' + e(C.token) + '</b>.</p>' +
       '<div id="st" class="statusline"><span class="dot"></span><span>Waiting for your payment…</span></div>';
+    out.scrollIntoView({ behavior: "smooth", block: "nearest" });
     const st = document.getElementById("st");
     const poll = async () => {
       try {
@@ -9115,9 +9118,10 @@ async function runVerify(){
   if("signature_valid"in res)pills.push('<span class="vpill '+(res.signature_valid?"ok":"bad")+'">'+(res.signature_valid?"✓ HMAC-SHA256 valid":"✕ HMAC-SHA256 invalid")+'</span>');
   if("pq_signature_valid"in res)pills.push('<span class="vpill '+(res.pq_signature_valid?"ok":"bad")+'">'+(res.pq_signature_valid?"✓ NIST FIPS 204 (ML-DSA-44) valid":"✕ ML-DSA-44 invalid")+'</span>');
   if(receipt.test)pills.push('<span class="vpill">TEST MODE receipt</span>');
+  const recvStr=receipt.received_amount?(/^\\d+(\\.\\d+)?$/.test(String(receipt.received_amount).trim())?(receipt.received_amount+" "+(receipt.received_token||"")):String(receipt.received_amount)):(receipt.received_token||"—");
   const rows=[
     ["Paid", (receipt.paid_amount||"—")+" "+(receipt.paid_token||"")],
-    ["Received", (receipt.received_amount||"—")+" "+(receipt.received_token||"")],
+    ["Received", recvStr],
     ["Recipient", receipt.recipient||"—"],
     ["Deposit address", receipt.deposit_address||"—"],
     ["Route", receipt.route||"—"],
@@ -9127,6 +9131,7 @@ async function runVerify(){
   ];
   vout.innerHTML='<div class="warn'+(res.valid?"":" bad")+'" style="margin-top:14px"><b>'+(res.valid?"✓ Genuine Swap Ripper receipt":"✕ Verification failed")+'</b><div style="margin-top:4px">'+e(res.message)+'</div><div class="vpills">'+pills.join("")+'</div></div>'+
     '<div class="box">'+rows.map(([k,v])=>'<div class="lrow"><span>'+e(k)+'</span><code>'+e(v)+'</code></div>').join("")+'</div>';
+  vout.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 document.getElementById("vbtn").onclick=runVerify;
 
