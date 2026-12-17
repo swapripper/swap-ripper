@@ -104,7 +104,7 @@ const json = (obj, status = 200, extra = {}) =>
   });
 const text = (body, type = "text/plain", status = 200) =>
   new Response(body, { status, headers: { "Content-Type": `${type}; charset=utf-8`, ...cors,
-    ...(type === "text/html" ? { "X-Frame-Options": "DENY", "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" } : {}) } });
+    ...(type === "text/html" ? { "X-Frame-Options": "DENY", "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://raw.githubusercontent.com/swapripper/; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" } : {}) } });
 
 class UserError extends Error {}
 const asList = (v) => (Array.isArray(v) ? v : []);
