@@ -4593,9 +4593,9 @@ function exposurePage(origin, c = {}) {
   const affiliate = !!(c.ledgerUrl || c.trezorUrl);
   const ledger = c.ledgerUrl || "https://www.ledger.com", trezor = c.trezorUrl || "https://trezor.io";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Is your crypto's public key exposed? · Free checker</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>Is your crypto's public key exposed? · Free checker</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="canonical" href="${PUBLIC_ORIGIN}/exposure">
 <meta name="description" content="Free, read-only check: has your Bitcoin or Ethereum address revealed its public key? Plain-English results and what to do. No sign-up, nothing stored.">
-<meta property="og:title" content="Is your crypto's public key exposed?"><meta property="og:description" content="Free, read-only checker for Bitcoin and Ethereum addresses. No sign-up, nothing stored.">
+<meta property="og:url" content="${PUBLIC_ORIGIN}/exposure"><meta property="og:title" content="Is your crypto's public key exposed?"><meta property="og:description" content="Free, read-only checker for Bitcoin and Ethereum addresses. No sign-up, nothing stored.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
@@ -4716,6 +4716,25 @@ function securityTxt(origin) {
     "Policy: https://github.com/swapripper/swap-ripper/blob/main/SECURITY.md\n" +
     "Preferred-Languages: en\n" +
     "Canonical: " + origin + "/.well-known/security.txt\n";
+}
+
+function robotsTxt() {
+  return "User-agent: *\nAllow: /\nDisallow: /w/\nDisallow: /g/\nDisallow: /api/\nDisallow: /stats\n\nSitemap: " + PUBLIC_ORIGIN + "/sitemap.xml\n";
+}
+
+function sitemapXml() {
+  const urls = [
+    ["/", "1.0"],
+    ["/pay", "0.9"],
+    ["/exposure", "0.9"],
+    ["/sell", "0.8"],
+    ["/limits", "0.8"],
+    ["/verify", "0.8"],
+    ["/terms", "0.3"],
+  ];
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    urls.map(([p, prio]) => `  <url><loc>${PUBLIC_ORIGIN}${p}</loc><priority>${prio}</priority></url>`).join("\n") +
+    "\n</urlset>\n";
 }
 
 // One-click install links for MCP clients that support them (Cursor, VS Code).
@@ -5763,7 +5782,7 @@ function landing(origin, c) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Swap Ripper: money for AI agents, in any coin</title>
 <meta name="description" content="Let AI agents pay for anything and get paid by anyone, in any coin on 25+ chains. No account, never holds your money. MCP server, REST API and no-code paywalls.">
-<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="canonical" href="${PUBLIC_ORIGIN}/"><link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Swap Ripper"><meta property="og:url" content="${origin}/">
 <meta property="og:title" content="Swap Ripper: payments for AI agents in any coin">
 <meta property="og:description" content="Your agent pays any bill in any crypto on 25+ chains. You approve with one tap. No account, no API key, and we never hold the money.">
@@ -8752,9 +8771,9 @@ const HOLO_CARD_JS = String.raw`window.__renderHolo=function(el,opts){
  var sh=el.querySelector('[data-hc="share"]');
  if(sh)sh.onclick=async function(){try{await navigator.clipboard.writeText(location.origin+"/verify?deposit_address="+encodeURIComponent(rc.deposit_address));sh.textContent="Copied ✓";setTimeout(function(){sh.textContent="Copy Share Link";},1500);}catch{}};
 };`;
-function appHead(title, desc, { width = 560, extraMeta = "", extraCss = "" } = {}) {
+function appHead(title, desc, { width = 560, canonical = "", extraMeta = "", extraCss = "" } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${extraMeta}
-<title>${title}</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>${title}</title><link rel="icon" href="/icon.svg" type="image/svg+xml">${canonical ? `<link rel="canonical" href="${canonical}">` : ""}
 ${desc ? `<meta name="description" content="${desc}">` : ""}${APP_FONTS}
 <style>
 :root{color-scheme:light dark;--bg:#EEF1F6;--card:#FFFFFF;--well:#F5F7FB;--ink:#14213D;--soft:#4A5878;--line:#D5DBE7;--brand:#6D3AED;--brand2:#5527D6;--teal:#0891B2;--ok:#0F8A5F;--warn:#B45309;--bad:#DC2626;--warnbg:rgba(245,158,11,.13);--warnln:rgba(217,119,6,.32);--badbg:rgba(220,38,38,.11);--badln:rgba(220,38,38,.28);--shadow:0 1px 2px rgba(20,33,61,.05),0 18px 40px -24px rgba(20,33,61,.22)}
@@ -8866,6 +8885,7 @@ if(s.status==="INCOMPLETE_DEPOSIT"){rw("waiting","INCOMPLETE DEPOSIT");st.textCo
 function termsPage(origin) {
   return `${appHead("Terms of Service · Swap Ripper", "Terms of Service and risk notice for Swap Ripper, non-custodial payment software for AI agents.", {
     width: 740,
+    canonical: `${PUBLIC_ORIGIN}/terms`,
     extraCss: `.doc h2{margin:24px 0 6px;font-size:17.5px}.doc p,.doc li{max-width:68ch;font-size:15px}.doc ul{padding-left:20px}.doc li{margin:5px 0}.summary{background:var(--warnbg);border:1px solid var(--warnln);border-radius:14px;padding:14px 18px;margin:16px 0}`,
   })}
 ${appTop("terms")}
@@ -8965,6 +8985,7 @@ ${appTop("terms")}
 function sellPage() {
   return `${appHead("Sell your API to AI agents, paid in any crypto · Swap Ripper", "Put a paywall in front of any API in 60 seconds. AI agents pay with any coin on any chain, straight to your wallet. No code, non-custodial.", {
     width: 620,
+    canonical: `${PUBLIC_ORIGIN}/sell`,
     extraCss: `input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--brand);flex:none}.chk{display:flex;align-items:center;gap:9px;margin-top:12px;font-size:14px;font-weight:400;color:var(--ink);cursor:pointer}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 4px}.stat{background:var(--well);border:1px solid var(--line);border-radius:12px;padding:11px 13px}.stat small{display:block;font-size:11.5px;color:var(--soft);font-weight:600;text-transform:uppercase;letter-spacing:.04em}.stat b{font:700 20px "Bricolage Grotesque",system-ui,sans-serif}
 ol.how{padding-left:20px;margin:8px 0 12px}ol.how li{margin:6px 0;font-size:14.5px}`,
@@ -9014,6 +9035,7 @@ document.getElementById("on").onclick=async()=>show(await post("/api/paywall_ena
 function limitsPage() {
   return `${appHead("Set spending limits for your AI agent · Swap Ripper", "Cap what your AI agent can spend in crypto: per payment, per day, chains, tokens, recipients. Instant off switch. Non-custodial.", {
     width: 580,
+    canonical: `${PUBLIC_ORIGIN}/limits`,
     extraMeta: `<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Agent Remote">`,
     extraCss: `button.kill{background:linear-gradient(135deg,#dc2626,#b91c1c);color:#fff;font-size:16.5px;padding:14px 16px;box-shadow:0 8px 20px -8px rgba(220,38,38,.55)}
 button.go{background:linear-gradient(135deg,#0f8a5f,#059669);color:#fff;font-size:16.5px;padding:14px 16px;box-shadow:0 8px 20px -8px rgba(15,138,95,.5)}
@@ -9147,6 +9169,8 @@ function payPage(origin, q) {
   const title = builder ? "Swap or send any crypto" : `Pay ${esc(q.get("amount") || "")} ${esc(q.get("token") || "")}`.replace(/\s+/g, " ");
   return `${appHead(`${title} · Swap Ripper`, "Swap or send any crypto across 25+ chains, or make a payment link. Non-custodial, no account needed.", {
     width: 580,
+    canonical: `${PUBLIC_ORIGIN}/pay`,
+    extraMeta: builder ? "" : `<meta name="robots" content="noindex">`,
     extraCss: `.row .mono{flex:1}.netpill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--soft);background:var(--well);border:1px solid var(--line);border-radius:999px;padding:4px 11px}
 #rf,#swrf,#swto{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
 .kicker{margin:0 0 2px;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;font-weight:600;color:var(--soft)}
@@ -9470,6 +9494,7 @@ if (!C.to) {
 function verifyPage(origin) {
   return `${appHead("Verify a Receipt · Swap Ripper", "Cryptographically verify a Swap Ripper payment receipt (HMAC-SHA256 + NIST FIPS 204 ML-DSA-44 quantum-safe signature).", {
     width: 680,
+    canonical: `${PUBLIC_ORIGIN}/verify`,
     extraCss: `textarea{font:12.5px/1.45 "JetBrains Mono",ui-monospace,monospace;min-height:110px;resize:vertical}
 .vpills{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .vpill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid var(--line);background:var(--well)}
@@ -9670,6 +9695,8 @@ export default {
       if (path === "/openapi.json") { track(c, "view:openapi"); return json(openapi(origin)); }
       if (path === "/exposure" || path === "/check") { track(c, "view:exposure"); return text(exposurePage(origin, c), "text/html"); }
       if (path === "/.well-known/security.txt" || path === "/security.txt") return text(securityTxt(origin));
+      if (path === "/robots.txt") return new Response(robotsTxt(), { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=86400", ...cors } });
+      if (path === "/sitemap.xml") return new Response(sitemapXml(), { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=86400", ...cors } });
       if (path === "/llms.txt") { track(c, "view:llms"); return text(llmsTxt(origin, c)); }
       if (path === "/stats") {
         if (!allowBurst(c, "stats", 15)) return json({ error: "Too many stats requests in the last minute. Wait a minute." }, 429);
