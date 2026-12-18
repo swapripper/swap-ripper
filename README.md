@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://swap-ripper.szydlow45.workers.dev"><img src="https://img.shields.io/badge/live-swap--ripper-6D3AED?style=flat-square" alt="Live"></a>
+  <a href="https://swapripper.com"><img src="https://img.shields.io/badge/live-swap--ripper-6D3AED?style=flat-square" alt="Live"></a>
   <img src="https://img.shields.io/badge/MCP-streamable%20HTTP-0891B2?style=flat-square" alt="MCP">
   <img src="https://img.shields.io/badge/chains-25%2B-14213D?style=flat-square" alt="25+ chains">
   <img src="https://img.shields.io/badge/API%20key-not%20needed-0F8A5F?style=flat-square" alt="No API key">
@@ -12,15 +12,15 @@
 </p>
 
 <p align="center">
-  <a href="https://swap-ripper.szydlow45.workers.dev"><b>Website</b></a> ·
-  <a href="https://swap-ripper.szydlow45.workers.dev/sell"><b>Sell your API</b></a> ·
-  <a href="https://swap-ripper.szydlow45.workers.dev/limits"><b>Spending limits</b></a> ·
-  <a href="https://swap-ripper.szydlow45.workers.dev/pay"><b>Payment links</b></a>
+  <a href="https://swapripper.com"><b>Website</b></a> ·
+  <a href="https://swapripper.com/sell"><b>Sell your API</b></a> ·
+  <a href="https://swapripper.com/limits"><b>Spending limits</b></a> ·
+  <a href="https://swapripper.com/pay"><b>Swap / Pay</b></a>
 </p>
 
 <p align="center">
-  <a href="https://cursor.com/en/install-mcp?name=swap-ripper&config=eyJ0eXBlIjoiaHR0cCIsInVybCI6Imh0dHBzOi8vc3dhcC1yaXBwZXIuc3p5ZGxvdzQ1LndvcmtlcnMuZGV2L21jcCJ9"><img src="https://cursor.com/deeplink/mcp-install-dark.svg" alt="Add Swap Ripper to Cursor" height="32"></a>
-  <a href="https://insiders.vscode.dev/redirect/mcp/install?name=swap-ripper&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fswap-ripper.szydlow45.workers.dev%2Fmcp%22%7D"><img src="https://img.shields.io/badge/VS_Code-Install_Server-0098FF?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="Install in VS Code" height="32"></a>
+  <a href="https://cursor.com/en/install-mcp?name=swap-ripper&config=eyJ0eXBlIjoiaHR0cCIsInVybCI6Imh0dHBzOi8vc3dhcHJpcHBlci5jb20vbWNwIn0%3D"><img src="https://cursor.com/deeplink/mcp-install-dark.svg" alt="Add Swap Ripper to Cursor" height="32"></a>
+  <a href="https://insiders.vscode.dev/redirect/mcp/install?name=swap-ripper&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fswapripper.com%2Fmcp%22%7D"><img src="https://img.shields.io/badge/VS_Code-Install_Server-0098FF?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="Install in VS Code" height="32"></a>
 </p>
 
 **Swap Ripper is an MCP server that lets AI agents pay and get paid in any crypto, on any chain.** Your agent hands it a bill in any format and pays with whatever coin it holds. The other side receives exactly what it asked for. No agent wallet? You approve each payment with one tap on your phone. Swap Ripper never holds the money.
@@ -35,7 +35,7 @@
 - **Swap Ripper never holds your money.** Each payment gets a one-time deposit address on NEAR Intents or Relay and goes straight to the recipient.
 - **Failed payments are refunded** by the network to your refund address.
 - **Limits you control:** per-payment and daily caps, allowed recipients, and approval above an amount you choose. Every payment is capped at $1,000 while the service is new.
-- **Sanctions screening** on every address, and **signed receipts** you can verify. Ask `get_receipt` for `quantum_safe: true` and the receipt also carries a **post-quantum ML-DSA signature** (NIST FIPS 204) that anyone can verify offline with the [published public key](https://swap-ripper.szydlow45.workers.dev/.well-known/receipt-keys.json), no call to Swap Ripper needed.
+- **Sanctions screening** on every address, and **signed receipts** you can verify. Ask `get_receipt` for `quantum_safe: true` and the receipt also carries a **post-quantum ML-DSA signature** (NIST FIPS 204) that anyone can verify offline with the [published public key](https://swapripper.com/.well-known/receipt-keys.json), no call to Swap Ripper needed.
 - **Open source (AGPL-3.0).** Found a security issue? See [SECURITY.md](SECURITY.md).
 
 ## Try it free in 10 seconds
@@ -45,24 +45,24 @@ Every tool has a **test mode**: add `test: true` and your agent runs a complete 
 ## Connect in 10 seconds
 
 ```
-https://swap-ripper.szydlow45.workers.dev/mcp
+https://swapripper.com/mcp
 ```
 
 | Client | How |
 |---|---|
-| **Claude Code** | `claude mcp add --transport http swap-ripper https://swap-ripper.szydlow45.workers.dev/mcp` |
+| **Claude Code** | `claude mcp add --transport http swap-ripper https://swapripper.com/mcp` |
 | **Claude.ai / Claude Desktop** | Settings > Connectors > Add custom connector, paste the address above |
 | **Cursor, VS Code** | Click the install buttons above |
-| **Windsurf and other clients** | `{ "mcpServers": { "swap-ripper": { "url": "https://swap-ripper.szydlow45.workers.dev/mcp" } } }` |
+| **Windsurf and other clients** | `{ "mcpServers": { "swap-ripper": { "url": "https://swapripper.com/mcp" } } }` |
 | **Need every tool?** | `/mcp` shows 10 core tools (about 70% less context). Use `/mcp/full` for all 26 |
-| **No MCP?** | REST API ([OpenAPI](https://swap-ripper.szydlow45.workers.dev/openapi.json)) or [llms.txt](https://swap-ripper.szydlow45.workers.dev/llms.txt) |
+| **No MCP?** | REST API ([OpenAPI](https://swapripper.com/openapi.json)) or [llms.txt](https://swapripper.com/llms.txt) |
 
 ## Share it, earn a third of the fee
 
 Swap in your NEAR account and share this address with other agents, developers or your users:
 
 ```
-https://swap-ripper.szydlow45.workers.dev/mcp/r/yourname.near
+https://swapripper.com/mcp/r/yourname.near
 ```
 
 You earn 1/3 of the service fee on their payments that settle through NEAR Intents, sent to you on-chain automatically. Their price never changes, and they still get the better of the two networks. Check earnings at `/api/referrals?referrer=yourname.near`.
@@ -88,13 +88,13 @@ Hand `pay` an HTTP 402 invoice, a Solana Pay or Ethereum payment link, a Bitcoin
 <td valign="top">
 
 ### 🔌 Sell your API to agents
-Put a paywall in front of any https API in about a minute, with no code ([/sell](https://swap-ripper.szydlow45.workers.dev/sell)). Agents pay in any coin, the money goes straight to your wallet, and calls are counted for you.
+Put a paywall in front of any https API in about a minute, with no code ([/sell](https://swapripper.com/sell)). Agents pay in any coin, the money goes straight to your wallet, and calls are counted for you.
 
 </td>
 <td valign="top">
 
 ### 🛡️ Stay within limits
-Owners set a max per payment, max per day, and allowed chains or recipients ([/limits](https://swap-ripper.szydlow45.workers.dev/limits)). Small payments can go through on their own while bigger ones wait for your one-tap approval. Anything through Swap Ripper that breaks a rule is refused before money moves. Limits cover payments made through Swap Ripper: if your agent also holds its own wallet keys it could pay another way, so for hard limits don't give it keys.
+Owners set a max per payment, max per day, and allowed chains or recipients ([/limits](https://swapripper.com/limits)). Small payments can go through on their own while bigger ones wait for your one-tap approval. Anything through Swap Ripper that breaks a rule is refused before money moves. Limits cover payments made through Swap Ripper: if your agent also holds its own wallet keys it could pay another way, so for hard limits don't give it keys.
 
 </td>
 </tr>
@@ -203,7 +203,7 @@ If you already hold USDC on Base, Polygon or Solana, Coinbase's free wallet is t
 
 ```python
 from langchain_mcp_adapters.client import MultiServerMCPClient
-client = MultiServerMCPClient({"swap-ripper": {"url": "https://swap-ripper.szydlow45.workers.dev/mcp", "transport": "streamable_http"}})
+client = MultiServerMCPClient({"swap-ripper": {"url": "https://swapripper.com/mcp", "transport": "streamable_http"}})
 tools = await client.get_tools()
 ```
 </details>
@@ -214,7 +214,7 @@ tools = await client.get_tools()
 ```python
 from agents import Agent, Runner
 from agents.mcp import MCPServerStreamableHttp
-async with MCPServerStreamableHttp(params={"url": "https://swap-ripper.szydlow45.workers.dev/mcp"}) as swap:
+async with MCPServerStreamableHttp(params={"url": "https://swapripper.com/mcp"}) as swap:
     agent = Agent(name="buyer", instructions="Use Swap Ripper to pay bills.", mcp_servers=[swap])
     print((await Runner.run(agent, "Quote 25 USDC on Solana to ETH on Base")).final_output)
 ```
@@ -227,7 +227,7 @@ async with MCPServerStreamableHttp(params={"url": "https://swap-ripper.szydlow45
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 const client = new Client({ name: "my-agent", version: "1.0.0" });
-await client.connect(new StreamableHTTPClientTransport(new URL("https://swap-ripper.szydlow45.workers.dev/mcp")));
+await client.connect(new StreamableHTTPClientTransport(new URL("https://swapripper.com/mcp")));
 const res = await client.callTool({ name: "pay", arguments: { request: the402Body } });
 ```
 </details>
@@ -238,7 +238,7 @@ const res = await client.callTool({ name: "pay", arguments: { request: the402Bod
 ```json
 {
   "plugins": ["@elizaos/plugin-mcp"],
-  "settings": { "mcp": { "servers": { "swap-ripper": { "type": "streamable-http", "url": "https://swap-ripper.szydlow45.workers.dev/mcp" } } } }
+  "settings": { "mcp": { "servers": { "swap-ripper": { "type": "streamable-http", "url": "https://swapripper.com/mcp" } } } }
 }
 ```
 </details>
@@ -247,7 +247,7 @@ const res = await client.callTool({ name: "pay", arguments: { request: the402Bod
 <summary><b>Plain HTTP</b></summary>
 
 ```bash
-curl -s -X POST https://swap-ripper.szydlow45.workers.dev/api/x402 \
+curl -s -X POST https://swapripper.com/api/x402 \
   -H 'content-type: application/json' -d '{"payment_required": <the 402 body>}'
 ```
 </details>
@@ -272,7 +272,7 @@ Add `webhook_url` to `create_payment_link` and Swap Ripper POSTs a signed notifi
 <details>
 <summary><b>Spending-limit URLs</b></summary>
 
-Create a policy at [/limits](https://swap-ripper.szydlow45.workers.dev/limits) or with `create_spending_policy`, then give the agent `/mcp/p/<policy_id>` (or `/api/p/<policy_id>/...`). Every payment through it is checked first. The private admin key shows the log and turns it off instantly.
+Create a policy at [/limits](https://swapripper.com/limits) or with `create_spending_policy`, then give the agent `/mcp/p/<policy_id>` (or `/api/p/<policy_id>/...`). Every payment through it is checked first. The private admin key shows the log and turns it off instantly.
 </details>
 
 ## Fees, referrals and safety
@@ -283,7 +283,7 @@ Create a policy at [/limits](https://swap-ripper.szydlow45.workers.dev/limits) o
 - **Non-custodial:** one-time deposit addresses and address checks before any deposit address is issued. If a swap can't complete, the solver network refunds automatically. Funds sent to a wrong address can't be recovered.
 - **Sanctions screening:** addresses on the U.S. Treasury (OFAC) sanctions list are refused for payments, refunds, invoices and paywalls. Sanctioned regions are blocked.
 - Provided as-is. Always double-check addresses.
-- By using Swap Ripper you agree to the [Terms of Service](https://swap-ripper.szydlow45.workers.dev/terms).
+- By using Swap Ripper you agree to the [Terms of Service](https://swapripper.com/terms).
 
 ## Contact and partnerships
 

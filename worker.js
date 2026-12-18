@@ -1468,7 +1468,7 @@ function relayCurrency(t) {
   return t.contractAddress || null;
 }
 const relayAddr = (ch, given) => given || (ch === "sol" ? RELAY_PLACEHOLDER.sol : ch === "btc" ? RELAY_PLACEHOLDER.btc : RELAY_PLACEHOLDER.evm);
-async function relayDirectOut(c, src, dst, units, recipient, refund) {
+async function relayDirectOut(c, src, dst, units, recipient, refund, exactOutput = false) {
   const oc = relayCurrency(src), dc = relayCurrency(dst);
   if (!oc || !dc) return null;
   const ctl = new AbortController();
@@ -1480,16 +1480,38 @@ async function relayDirectOut(c, src, dst, units, recipient, refund) {
       headers,
       body: JSON.stringify({ user: relayAddr(src.blockchain, refund), recipient: relayAddr(dst.blockchain, recipient),
         originChainId: RELAY_CHAIN[src.blockchain], destinationChainId: RELAY_CHAIN[dst.blockchain],
-        originCurrency: oc, destinationCurrency: dc, amount: units, tradeType: "EXACT_INPUT" }) });
+        originCurrency: oc, destinationCurrency: dc, amount: units, tradeType: exactOutput ? "EXACT_OUTPUT" : "EXACT_INPUT" }) });
     if (!r.ok) return null;
     const j = await r.json();
     const out = j && j.details && j.details.currencyOut;
+    if (exactOutput) {
+      const cin = j && j.details && j.details.currencyIn;
+      if (!cin || !cin.amountFormatted) return null;
+      return { in: Number(cin.amountFormatted), out: out && out.amountFormatted ? Number(out.amountFormatted) : null, seconds: j.details.timeEstimate ?? null };
+    }
     if (!out || !out.amountFormatted) return null;
     return { out: Number(out.amountFormatted), seconds: j.details.timeEstimate ?? null };
   } catch { return null; } finally { clearTimeout(timer); }
 }
-function marketComparison(dst, ours, oursSeconds, relay, feePct = 0.3) {
+function marketComparison(dst, ours, oursSeconds, relay, feePct = 0.3, exactSrc = null) {
   const effectiveBpsNote = feePct;
+  if (exactSrc) {
+    if (!relay || !relay.in || !ours) return { checked: false, note: "Relay comparison unavailable for this route right now." };
+    const diffPct = ((relay.in - ours) / relay.in) * 100;
+    const sym = exactSrc.symbol;
+    return {
+      checked: true,
+      compared_with: "Relay (direct, no partner fee), quoted at the same moment",
+      you_pay_here: +ours.toPrecision(10),
+      relay_direct_costs: +relay.in.toPrecision(10),
+      difference_pct: +diffPct.toFixed(3),
+      verdict: diffPct >= 0 ? "best_price" : "relay_cheaper",
+      summary: diffPct >= 0
+        ? `Best price: ${+(relay.in - ours).toPrecision(4)} ${sym} (${diffPct.toFixed(2)}%) less than going direct to Relay.`
+        : `Relay direct costs ${+(ours - relay.in).toPrecision(4)} ${sym} (${(-diffPct).toFixed(2)}%) less on this route right now (Swap Ripper includes a ${(effectiveBpsNote)}% service fee). Going direct may be cheaper here.`,
+      speed_seconds: { here: oursSeconds ?? null, relay: relay.seconds },
+    };
+  }
   if (!relay || !relay.out || !ours) return { checked: false, note: "Relay comparison unavailable for this route right now." };
   const diffPct = ((ours - relay.out) / relay.out) * 100;
   const sym = dst.symbol;
@@ -1587,8 +1609,9 @@ async function fetchFastStatus(c, a) {
 async function getQuote(c, a) {
   const src = await resolveToken(c, a.from_token, a.from_chain);
   const dst = await resolveToken(c, a.to_token, a.to_chain);
-  const units = toUnits(a.amount, src.decimals);
-  const usd = usdCheck(src, a.amount);
+  const exactOut = isTrue(a.exact_output);
+  const units = exactOut ? toUnits(a.amount, dst.decimals) : toUnits(a.amount, src.decimals);
+  const usd = usdCheck(exactOut ? dst : src, a.amount);
   const slip = clampSlip(a.slippage_bps);
   // Estimate-only: no addresses needed (the operator's NEAR Intents account is used as a placeholder).
   const exact = a.recipient && a.refund_address;
@@ -1596,28 +1619,37 @@ async function getQuote(c, a) {
   const recipient = exact ? checkAddress(a.recipient, dst.blockchain, "recipient") : placeholder;
   const refund = exact ? checkAddress(a.refund_address, src.blockchain, "refund_address") : placeholder;
   const relayP = a._noMarket ? Promise.resolve(null)
-    : relayDirectOut(c, src, dst, units, exact ? recipient : null, exact ? refund : null);
+    : relayDirectOut(c, src, dst, units, exact ? recipient : null, exact ? refund : null, exactOut);
   const q = await oneclick(c, "/v0/quote",
-    quoteBody(c, src, dst, units, recipient, refund, true, slip, !exact, { referrer: a.referrer, bps: effectiveBps(c, usd) }));
+    quoteBody(c, src, dst, units, recipient, refund, true, slip, !exact, { referrer: a.referrer, exactOutput: exactOut, bps: effectiveBps(c, usd) }));
   const qq = q.quote || {};
   const relay = await relayP;
+  const amountInFmt = exactOut ? (qq.amountInFormatted ?? null) : (qq.amountInFormatted ?? String(a.amount));
+  const amountOutFmt = exactOut ? (qq.amountOutFormatted ?? String(a.amount)) : qq.amountOutFormatted;
   return {
     from: shapeToken(src), to: shapeToken(dst),
-    amount_in: qq.amountInFormatted ?? String(a.amount),
-    amount_in_usd: qq.amountInUsd ?? usd,
-    estimated_amount_out: qq.amountOutFormatted,
+    ...(exactOut ? { exact_output: true } : {}),
+    amount_in: amountInFmt,
+    amount_in_usd: qq.amountInUsd ?? (exactOut ? null : usd),
+    estimated_amount_out: amountOutFmt,
     estimated_amount_out_usd: qq.amountOutUsd ?? null,
     minimum_amount_out: fmtUnitsSafe(qq.minAmountOut, dst.decimals),
-    price_check: fairness(src, dst, qq.amountInFormatted ?? a.amount, qq.amountOutFormatted),
+    price_check: fairness(src, dst, amountInFmt, amountOutFmt),
     estimated_seconds: qq.timeEstimate ?? null,
     slippage_bps: slip,
     fees: feeInfo(c, a.referrer, usd),
-    best_price_check: a._noMarket ? undefined : marketComparison(dst, Number(qq.amountOutFormatted), qq.timeEstimate, relay, effectiveBps(c, usd) / 100),
-    fast_option: (!a._noMarket && fastEnabled(c) && relay && relay.out) ? {
-      estimated_amount_out: +(relay.out * (1 - effectiveBps(c, usd) / 10000)).toPrecision(10),
-      estimated_seconds: relay.seconds,
-      how: "Pass speed='fast' to create_swap or pay_exact for a ~seconds fill (usually slightly less output than the best-price route).",
-    } : undefined,
+    best_price_check: a._noMarket ? undefined : marketComparison(dst, exactOut ? Number(amountInFmt) : Number(qq.amountOutFormatted), qq.timeEstimate, relay, effectiveBps(c, usd) / 100, exactOut ? src : null),
+    fast_option: exactOut
+      ? ((!a._noMarket && fastEnabled(c) && relay && relay.in) ? {
+          estimated_amount_in: +(relay.in * (1 + effectiveBps(c, usd) / 10000)).toPrecision(10),
+          estimated_seconds: relay.seconds,
+          how: "Pass speed='fast' to pay_exact or pay for a ~seconds fill.",
+        } : undefined)
+      : ((!a._noMarket && fastEnabled(c) && relay && relay.out) ? {
+          estimated_amount_out: +(relay.out * (1 - effectiveBps(c, usd) / 10000)).toPrecision(10),
+          estimated_seconds: relay.seconds,
+          how: "Pass speed='fast' to create_swap or pay_exact for a ~seconds fill (usually slightly less output than the best-price route).",
+        } : undefined),
     note: "Estimate only. Call create_swap (or pay_exact) to get a deposit address.",
   };
 }
@@ -4993,6 +5025,7 @@ const TOOLS = [
     description: "Live price for swapping any token to any token across 25+ chains (BTC, ETH, SOL, Base, Arbitrum, BNB, Tron, NEAR, Zcash, TON, Sui, XRP...). No addresses or keys needed, nothing committed. Includes a price_check against market rates and a best_price_check that quotes a competing network (Relay) at the same moment, so you can see proof you are getting the better deal.",
     inputSchema: { type: "object", required: ["from_token", "to_token", "amount"], properties: {
       ...TOKEN_PROPS,
+      exact_output: { type: "boolean", description: "Optional: true treats amount as the exact destination amount to deliver and quotes required input." },
       recipient: { type: "string", description: "Optional (with refund_address): destination address, for an exact quote." },
       refund_address: { type: "string", description: "Optional (with recipient): refund address on the source chain." },
     } },
@@ -5396,6 +5429,43 @@ const publicTools = (c) => {
   return c && c.policyId ? list.filter((t) => !POLICY_LOCKED_BLOCK.has(t.name)) : list;
 };
 
+// Starter MCP prompts for clients that surface prompt templates.
+const MCP_PROMPTS = [
+  {
+    name: "quote_swap",
+    title: "Quote a cross-chain swap",
+    description: "Get a live cross-chain swap quote across 25+ chains (NEAR Intents vs Relay) with no wallet or addresses needed.",
+    arguments: [
+      { name: "from_token", description: "Token you send, e.g. 'USDC', 'SOL', 'ETH'.", required: true },
+      { name: "from_chain", description: "Optional source chain, e.g. 'solana', 'base'.", required: false },
+      { name: "to_token", description: "Token to receive, e.g. 'ETH', 'USDC'.", required: true },
+      { name: "to_chain", description: "Optional destination chain, e.g. 'base', 'ethereum'.", required: false },
+      { name: "amount", description: "Amount as a decimal string, e.g. '25'.", required: true },
+    ],
+    render: (a) => `Use Swap Ripper's get_quote tool to get a live quote for swapping ${a.amount} ${a.from_token}${a.from_chain ? ` on ${a.from_chain}` : ""} to ${a.to_token}${a.to_chain ? ` on ${a.to_chain}` : ""}. Summarize the estimated output, minimum received, price check vs Relay direct, and fast_option if available.`,
+  },
+  {
+    name: "pay_bill",
+    title: "Pay any bill in any coin",
+    description: "Decode and pay any bill (x402 invoice, payment link, Solana Pay, EIP-681, Bitcoin link, or plain English) from any supported coin.",
+    arguments: [
+      { name: "request", description: "Payment request: HTTP 402 body, /pay link, solana:/ethereum:/bitcoin: URI, or plain text.", required: true },
+      { name: "pay_with_token", description: "Optional token you hold, e.g. 'SOL' or 'USDC'.", required: false },
+      { name: "pay_with_chain", description: "Optional chain you pay from, e.g. 'solana' or 'base'.", required: false },
+      { name: "test", description: "Optional: 'true' to run a free test payment with no real money.", required: false },
+    ],
+    render: (a) => `Use Swap Ripper's pay tool for this request: ${a.request}.${a.pay_with_token ? ` Pay with ${a.pay_with_token}${a.pay_with_chain ? ` on ${a.pay_with_chain}` : ""}.` : ""}${isTrue(a.test) ? " Pass test=true so no real money moves." : ""} If no wallet is connected, return the wallet_link so I can approve it with one tap, then track it with get_swap_status.`,
+  },
+  {
+    name: "try_test_payment",
+    title: "Run a free 15-second test payment",
+    description: "Run a complete end-to-end payment flow (quote, one-tap wallet link, status check, and quantum-safe receipt) with test=true and $0 real money.",
+    arguments: [],
+    render: () => "Run a free Swap Ripper test payment (no real money): call pay with request='send 5 USDC to 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 on base', pay_with_token='SOL', pay_with_chain='solana', refund_address='9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', and test=true. Share the returned wallet_link, then poll get_swap_status with wait_seconds=20 until final=true, and finish by calling get_receipt with quantum_safe=true.",
+  },
+];
+const PROMPT_MAP = Object.assign(Object.create(null), Object.fromEntries(MCP_PROMPTS.map((p) => [p.name, p])));
+
 // ------------------------------------------------------------------ MCP JSON-RPC
 async function handleRpc(msg, c) {
   const { id, method } = msg || {};
@@ -5413,7 +5483,7 @@ async function handleRpc(msg, c) {
       noteClient(c, "connect", clientSlug(params.clientInfo && params.clientInfo.name));
       return ok({
         protocolVersion: params.protocolVersion || "2025-06-18",
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
         serverInfo: { name: NAME, title: "Swap Ripper: payments for AI agents in any coin", version: VERSION },
         instructions: instructions(c),
       });
@@ -5446,7 +5516,22 @@ async function handleRpc(msg, c) {
       }
     }
     case "resources/list": return ok({ resources: [] });
-    case "prompts/list": return ok({ prompts: [] });
+    case "prompts/list": return ok({ prompts: MCP_PROMPTS.map(({ render, ...p }) => p) });
+    case "prompts/get": {
+      const promptName = typeof params.name === "string" ? params.name : "";
+      const prompt = Object.hasOwn(PROMPT_MAP, promptName) ? PROMPT_MAP[promptName] : null;
+      if (!prompt) return err(-32602, `Unknown prompt: ${String(params.name)}`);
+      const args = params.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? params.arguments : {};
+      for (const arg of prompt.arguments) {
+        if (arg.required && (!args[arg.name] || !String(args[arg.name]).trim())) {
+          return err(-32602, `Missing required argument: ${arg.name}`);
+        }
+      }
+      return ok({
+        description: prompt.description,
+        messages: [{ role: "user", content: { type: "text", text: prompt.render(args) } }],
+      });
+    }
     default:
       return isNote ? null : err(-32601, `Method not found: ${method}`);
   }
@@ -5530,7 +5615,7 @@ function openapi(origin) {
     servers: [{ url: origin }],
     paths: {
       "/api/quote": { get: { operationId: "getQuote", summary: "Live cross-chain quote with fair-price check (no commitment)",
-        parameters: ["from_token", "from_chain", "to_token", "to_chain", "amount", "slippage_bps", "referrer"].map((k) => q(k, ["from_token", "to_token", "amount"].includes(k), tp[k]?.description)),
+        parameters: ["from_token", "from_chain", "to_token", "to_chain", "amount", "exact_output", "slippage_bps", "referrer"].map((k) => q(k, ["from_token", "to_token", "amount"].includes(k), k === "exact_output" ? "Optional: 'true' treats amount as the exact destination amount to deliver and quotes required input." : tp[k]?.description)),
         responses: { 200: { description: "Quote" } } } },
       "/api/swap": post("createSwap", "Create swap, get deposit address", t("create_swap")),
       "/api/pay": post("payExact", "Recipient gets an exact amount, paid with any token", t("pay_exact")),
@@ -5615,6 +5700,28 @@ Crypto sent to a wrong address cannot be recovered; refunds go to refund_address
 `;
 }
 
+const SKILL_EXAMPLES = {
+  pay: [
+    "Send 5 USDC to 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 on Base (test=true)",
+    "Pay this HTTP 402 invoice using SOL on Solana",
+  ],
+  get_quote: [
+    "Quote swapping 25 USDC on Solana to ETH on Base",
+    "How much SOL on Solana do I need to deliver exactly 10 USDC on Base?",
+  ],
+  create_swap: ["Swap 25 USDC on Solana to ETH on Base and deliver to my Base wallet"],
+  pay_exact: ["Pay exactly 10 USDC on Base using SOL on Solana"],
+  fund_x402: ["Decode this HTTP 402 PAYMENT-REQUIRED header and top up my Base wallet from Solana"],
+  create_payment_link: ["Create a payment link for 25 USDC on Base with label 'Invoice #12'"],
+  check_payment: ["Check if invoice inv_... has been paid"],
+  get_receipt: ["Get a quantum-safe receipt for deposit_address ..."],
+  find_paywalls: ["List available paywalled APIs that accept any coin"],
+  buy_access: ["Buy a pack of API calls for paywall pw_... using USDC on Solana"],
+  create_spending_policy: ["Cap my agent at $20 per payment and $100 per day with phone approval above $5"],
+  refuel_gas: ["Send $3 of ETH gas to my Base wallet paid with USDC on Solana"],
+  quote_from_text: ["Quote '25 USDC on solana to ETH on base'"],
+  get_prices: ["Get current USD prices for BTC, ETH, and SOL"],
+};
 function agentCard(origin) {
   return {
     name: "Swap Ripper",
@@ -5628,7 +5735,8 @@ function agentCard(origin) {
     defaultOutputModes: ["application/json"],
     interfaces: { mcp: `${origin}/mcp`, rest: `${origin}/api`, openapi: `${origin}/openapi.json` },
     skills: TOOLS.map((t) => ({ id: t.name, name: t.title, description: t.description,
-      tags: ["agent-payments", "payments", "x402", "crypto", "wallet", "invoices", "paywall", "cross-chain", "swap", "near-intents"] })),
+      tags: ["agent-payments", "payments", "x402", "crypto", "wallet", "invoices", "paywall", "cross-chain", "swap", "near-intents"],
+      ...(SKILL_EXAMPLES[t.name] ? { examples: SKILL_EXAMPLES[t.name] } : {}) })),
   };
 }
 
@@ -5771,6 +5879,13 @@ ${HOLO_CARD_CSS}
 .term-copy{font:600 12px/1 "Instrument Sans",sans-serif;padding:6px 11px;border-radius:8px;border:1px solid rgba(125,211,252,.35);background:rgba(56,189,248,.12);color:#E0F2FE;cursor:pointer}.term-copy:hover{background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.65)}
 .term .tabs{margin-bottom:10px}.term .tab{border-color:#26375E;color:#9FB0D3}.term .tab:hover{border-color:#38BDF8;color:#fff}.term .tab[aria-selected=true]{background:#06B6D4;border-color:#06B6D4;color:#06182B;font-weight:600}
 .term pre{background:rgba(6,10,22,.72);border:1px solid #1E2D52;color:#E2E8F0;border-radius:12px;padding:15px 16px}
+.pcard{margin-top:16px;background:rgba(13,22,44,.72);border:1px solid rgba(56,189,248,.22);border-radius:16px;padding:18px 20px;backdrop-filter:blur(10px)}
+.pcard h3{font:700 17px "Bricolage Grotesque",sans-serif;margin:0 0 10px;color:#fff}
+.pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(6,10,22,.65);border:1px solid #1E2D52;border-radius:12px;padding:11px 13px}
+.prow small{display:block;font:600 10.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.06em;color:#5EEAD4;margin-bottom:4px;text-transform:uppercase}
+.prow span{display:block;font-size:13.5px;color:#E2E8F0;word-break:break-word}
+@media (max-width:760px){.pgrid{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.term-pulse,.epulse{animation:none}}
 </style></head><body>
 <div class="wrap">
@@ -5946,6 +6061,13 @@ ${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEA
 </div>
 <pre id="code"></pre>
 </div>
+<div class="pcard">
+  <h3>First prompts to try (free, no wallet needed)</h3>
+  <div class="pgrid">
+    <div class="prow"><div><small>Live quote</small><span id="pr1">Quote swapping 25 USDC on Solana to ETH on Base using Swap Ripper</span></div><button class="term-copy pcopy" type="button" data-p="pr1">Copy</button></div>
+    <div class="prow"><div><small>Free test payment</small><span id="pr2">Run a Swap Ripper test payment: send 5 USDC to 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 on Base (test=true)</span></div><button class="term-copy pcopy" type="button" data-p="pr2">Copy</button></div>
+  </div>
+</div>
 <details><summary>All ${TOOLS.length} tools</summary><p class="small" style="margin:0 0 10px">These are <b>AI-agent commands (MCP tools)</b> — your agent calls them automatically once you connect <code>${origin}/mcp/full</code> (no clicking needed). Looking to use Swap Ripper yourself? Open <a href="/pay">Swap / Pay</a>, <a href="/limits">Spending limits</a>, <a href="/sell">Sell your API</a>, or <a href="/verify">Verify receipt</a>.</p><table>${toolRows}</table></details>
 <details><summary>REST endpoints and docs</summary><ul class="small"><li>OpenAPI spec: <a href="/openapi.json">/openapi.json</a></li><li>Agent card: <a href="/.well-known/agent.json">/.well-known/agent.json</a></li><li>Official MCP Registry: <a href="https://registry.modelcontextprotocol.io/v0/servers?search=swap-ripper">io.github.swapripper/swap-ripper</a></li></ul></details>
 </div></section>
@@ -5964,6 +6086,7 @@ const code=document.getElementById("code");
 const setTab=(k)=>{code.textContent=snippets[k];document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",t.dataset.k===k?"true":"false"));};
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>setTab(t.dataset.k));setTab("claude");
 document.getElementById("codecopy").onclick=async(e)=>{try{await navigator.clipboard.writeText(code.textContent);e.target.textContent="Copied ✓";setTimeout(()=>e.target.textContent="Copy snippet",1500);}catch{}};
+document.querySelectorAll(".pcopy").forEach(b=>b.onclick=async()=>{const el=document.getElementById(b.dataset.p);if(!el)return;try{await navigator.clipboard.writeText(el.textContent);b.textContent="Copied ✓";setTimeout(()=>b.textContent="Copy",1500);}catch{}});
 ${HOLO_CARD_JS}
 const ra=document.getElementById("refacct"),ru=document.getElementById("refurl");
 ra.addEventListener("input",()=>{const v=ra.value.trim().toLowerCase().replace(/[^a-z0-9._-]/g,"");ru.textContent=O+"/mcp/r/"+(v||"yourname.near");});
@@ -5985,11 +6108,12 @@ async function read(){
   const j=await (await fetch("/api/payany",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({request:req})})).json();
   out.className="result show";
   if(j.error){setWeb("error",{badge:"UNRECOGNIZED"});out.innerHTML='<div class="bad">'+esc(j.error)+'</div>';return;}
-  let rows=[];
-  if(j.invoice){const i=j.invoice;rows=[["Kind","x402 invoice"],["Pays for",i.pays_for||"an API call"],["Needs",i.required_per_call+" "+i.token.symbol+" on "+chn(i.chain)],["Top-up",i.top_up_amount+" "+i.token.symbol+" ("+(i.covers_about||"")+")"]];setWeb("waiting",{badge:"ROUTE READY",src:"ANY COIN",srcSub:"25+ chains",hubSub:"NEAR · Relay",dst:(i.token&&i.token.symbol)||"USDC",dstSub:chn(i.chain)});}
+  let rows=[], cta="";
+  if(j.invoice){const i=j.invoice;rows=[["Kind","x402 invoice"],["Pays for",i.pays_for||"an API call"],["Needs",i.required_per_call+" "+i.token.symbol+" on "+chn(i.chain)],["Top-up",i.top_up_amount+" "+i.token.symbol+" ("+(i.covers_about||"")+")"]];setWeb("waiting",{badge:"ROUTE READY",src:"ANY COIN",srcSub:"25+ chains",hubSub:"NEAR · Relay",dst:(i.token&&i.token.symbol)||"USDC",dstSub:chn(i.chain)});cta='<p style="margin:12px 0 0"><a href="#connect" style="color:#5EEAD4;font-weight:600">Connect your agent to fund this 402 →</a></p>';}
   else{const u=j.understood||{};const kinds={text:"Plain English",solana_pay:"Solana Pay link",eip681:"Ethereum payment link",bip21:"Bitcoin link",payment_link:"Payment link",json:"JSON"};
-   rows=[["Kind",kinds[u.kind]||u.kind],["Pay to",u.pay_to],["Amount",(u.amount||"not set")+" "+(u.token||"")],["Chain",chn(u.chain)]];if(u.label)rows.push(["Note",u.label]);setWeb("waiting",{badge:"ROUTE READY",src:"ANY COIN",srcSub:"25+ chains",hubSub:"NEAR · Relay",dst:u.token||"TARGET",dstSub:chn(u.chain)});}
-  out.innerHTML='<div class="ok">Understood. Ready to pay with any coin.</div><dl>'+rows.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join("")+'</dl>';
+   rows=[["Kind",kinds[u.kind]||u.kind],["Pay to",u.pay_to],["Amount",(u.amount||"not set")+" "+(u.token||"")],["Chain",chn(u.chain)]];if(u.label)rows.push(["Note",u.label]);setWeb("waiting",{badge:"ROUTE READY",src:"ANY COIN",srcSub:"25+ chains",hubSub:"NEAR · Relay",dst:u.token||"TARGET",dstSub:chn(u.chain)});
+   if(u.pay_to&&u.token&&u.chain){const pq=new URLSearchParams({to:u.pay_to,token:u.token,chain:u.chain});if(u.amount)pq.set("amount",u.amount);if(u.label)pq.set("label",u.label);cta='<p style="margin:12px 0 0"><a href="/pay?'+esc(pq.toString())+'" style="color:#5EEAD4;font-weight:600">Preview live price or pay this bill on /pay →</a></p>';}}
+  out.innerHTML='<div class="ok">Understood. Ready to pay with any coin.</div><dl>'+rows.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join("")+'</dl>'+cta;
  }catch(e){out.className="result show";out.innerHTML='<div class="bad">Couldn\\'t reach the server. Try again.</div>';}
 }
 async function runTestPay(){
@@ -9187,6 +9311,36 @@ async function runPayQuote({ token, chain, amount, payWithToken, payWithChain, r
   poll();
 }
 
+async function runLivePreview({ token, chain, amount, payWithToken, payWithChain, boxEl, btnEl }) {
+  if (!amount) { boxEl.innerHTML = '<p class="err" style="margin-top:10px">Enter an amount first.</p>'; return; }
+  if (!payWithToken || !payWithChain) { boxEl.innerHTML = '<p class="err" style="margin-top:10px">Pick which coin to pay with.</p>'; return; }
+  if (!token || !chain) { boxEl.innerHTML = '<p class="err" style="margin-top:10px">Pick which coin to receive.</p>'; return; }
+  if (String(payWithToken).toUpperCase() === String(token).toUpperCase() && String(payWithChain).toLowerCase() === String(chain).toLowerCase()) {
+    boxEl.innerHTML = '<div class="box" style="margin-top:10px"><p style="margin:0;font-size:14px">Same coin and chain — no swap or fee needed. Just send directly.</p></div>';
+    return;
+  }
+  btnEl.disabled = true;
+  boxEl.innerHTML = '<p class="muted" style="margin-top:10px">Checking live price across networks…</p>';
+  let j;
+  try {
+    const qs = new URLSearchParams({ from_token: payWithToken, from_chain: payWithChain, to_token: token, to_chain: chain, amount, exact_output: "true" });
+    j = await (await fetch("/api/quote?" + qs)).json();
+  } catch { j = { error: "Couldn\\'t reach the server. Try again." }; }
+  btnEl.disabled = false;
+  if (j.error || !j.amount_in) { boxEl.innerHTML = '<p class="err" style="margin-top:10px">' + e(j.error || "No live quote available for this pair right now.") + '</p>'; return; }
+  const usdTxt = j.amount_in_usd ? " (~$" + Number(j.amount_in_usd).toFixed(2) + ")" : "";
+  const timeTxt = j.estimated_seconds != null ? " · ~" + e(j.estimated_seconds) + "s" : "";
+  const fastRow = j.fast_option && j.fast_option.estimated_amount_in
+    ? '<div class="lrow"><span>Fast route (Relay)</span><code>~' + e(j.fast_option.estimated_amount_in) + " " + e((j.from && j.from.symbol) || payWithToken) + (j.fast_option.estimated_seconds != null ? " · ~" + e(j.fast_option.estimated_seconds) + "s" : "") + "</code></div>"
+    : "";
+  boxEl.innerHTML = '<div class="box" style="margin-top:10px">' +
+    '<div class="lrow"><span>Best-price estimate</span><code>~' + e(j.amount_in) + " " + e((j.from && j.from.symbol) || payWithToken) + " on " + e(cn((j.from && j.from.chain) || payWithChain)) + e(usdTxt) + timeTxt + '</code></div>' +
+    '<div class="lrow"><span>Delivers exactly</span><code>' + e(amount) + " " + e((j.to && j.to.symbol) || token) + " on " + e(cn((j.to && j.to.chain) || chain)) + '</code></div>' +
+    fastRow +
+    '<p class="muted" style="margin:8px 0 0;font-size:12.5px">0.20% service fee included · no wallet needed to preview. Like the price? Enter wallet addresses above and click Get deposit address →</p>' +
+    '</div>';
+}
+
 if (!C.to) {
   const modeLink = new URLSearchParams(location.search).get("mode") === "link";
   app.append($('<div>' +
@@ -9211,6 +9365,8 @@ if (!C.to) {
       '<div class="field-hd"><label id="swto-lbl">Send to Base wallet (yours or someone else\\'s)</label><button type="button" class="wfill" id="swto-fill">Fill from wallet</button></div>' +
       '<input id="swto" placeholder="Paste address or tap Fill from wallet">' +
       '<label class="chkrow"><input type="checkbox" id="swtest"><span><b>Practice in test mode</b> (free, $0 real money — simulates the swap in 15s)</span></label>' +
+      '<button type="button" class="sec" id="swprev" style="margin-top:10px">Preview live price (no wallet needed)</button>' +
+      '<div id="swquote"></div>' +
       '<button id="swgo">Get deposit address →</button>' +
       '<p class="muted center" style="margin:8px 0 0;font-size:12.5px">Free to check the exact price — nothing moves until you send from your wallet. By continuing, you agree to the <a href="/terms">Terms of Service</a>.</p>' +
       '<div id="swout"></div>' +
@@ -9249,14 +9405,20 @@ if (!C.to) {
     document.getElementById("swqchips").classList.toggle("hide", !isUsd);
     swam.placeholder = isUsd ? "5" : "0.1";
   };
-  swpw.onchange = () => { swpwo.classList.toggle("hide", swpw.value !== "other"); syncLbls(); };
-  swrec.onchange = () => { swreco.classList.toggle("hide", swrec.value !== "other"); syncLbls(); };
-  swpwo.oninput = syncLbls; swreco.oninput = syncLbls; syncLbls();
+  const clearSwQuote = () => { const qb = document.getElementById("swquote"); if (qb) qb.innerHTML = ""; };
+  swpw.onchange = () => { swpwo.classList.toggle("hide", swpw.value !== "other"); syncLbls(); clearSwQuote(); };
+  swrec.onchange = () => { swreco.classList.toggle("hide", swrec.value !== "other"); syncLbls(); clearSwQuote(); };
+  swpwo.oninput = () => { syncLbls(); clearSwQuote(); }; swreco.oninput = () => { syncLbls(); clearSwQuote(); }; swam.oninput = clearSwQuote; syncLbls();
 
-  document.querySelectorAll(".qchip").forEach((b) => { b.onclick = () => { swam.value = b.dataset.a; }; });
+  document.querySelectorAll(".qchip").forEach((b) => { b.onclick = () => { swam.value = b.dataset.a; clearSwQuote(); }; });
   document.getElementById("swrf-fill").onclick = (ev) => fillFromWallet(curSrc()[1], swrf, ev.target);
   document.getElementById("swto-fill").onclick = (ev) => fillFromWallet(curDst()[1], swto, ev.target);
+  document.getElementById("swprev").onclick = (ev) => {
+    const [ps, pc] = curSrc(), [ts, tc] = curDst();
+    runLivePreview({ token: ts, chain: tc, amount: swam.value.trim(), payWithToken: ps, payWithChain: pc, boxEl: document.getElementById("swquote"), btnEl: ev.target });
+  };
   document.getElementById("swgo").onclick = () => {
+    clearSwQuote();
     const [ps, pc] = curSrc(), [ts, tc] = curDst();
     runPayQuote({ token: ts, chain: tc, amount: swam.value.trim(), payWithToken: ps, payWithChain: pc, recipient: swto.value.trim(), refundAddress: swrf.value.trim(), isTestMode: document.getElementById("swtest").checked, outEl: document.getElementById("swout"), triggerBtn: document.getElementById("swgo") });
   };
@@ -9280,12 +9442,23 @@ if (!C.to) {
     '<input id="pwo" class="hide" placeholder="SYMBOL@chain, e.g. PEPE@eth" style="margin-top:8px">' +
     '<div class="field-hd"><label>Your refund address (on the chain you pay from)</label><button type="button" class="wfill" id="rf-fill">Fill from wallet</button></div>' +
     '<input id="rf" placeholder="Paste address or tap Fill from wallet">' +
+    '<button type="button" class="sec" id="prev" style="margin-top:10px">Preview live price (no wallet needed)</button>' +
+    '<div id="pquote"></div>' +
     '<button id="go">Get payment address</button><p class="muted center" style="margin:8px 0 0;font-size:12.5px">Free to check the exact price — nothing moves until you send from your wallet. By continuing, you agree to the <a href="/terms">Terms of Service</a>.</p><div id="out"></div></div>'));
   const pw = document.getElementById("pw"), pwo = document.getElementById("pwo"), rf = document.getElementById("rf");
-  pw.onchange = () => pwo.classList.toggle("hide", pw.value !== "other");
+  const clearPQuote = () => { const qb = document.getElementById("pquote"); if (qb) qb.innerHTML = ""; };
+  pw.onchange = () => { pwo.classList.toggle("hide", pw.value !== "other"); clearPQuote(); };
+  pwo.oninput = clearPQuote;
+  const amEl = document.getElementById("am"); if (amEl) amEl.oninput = clearPQuote;
   const curSrc = () => pw.value === "other" ? pwo.value.trim().split("@") : pw.value.split("|");
   document.getElementById("rf-fill").onclick = (ev) => fillFromWallet(curSrc()[1], rf, ev.target);
+  document.getElementById("prev").onclick = (ev) => {
+    const [ps, pc] = curSrc();
+    const amount = C.amount || ((document.getElementById("am") || {}).value || "").trim();
+    runLivePreview({ token: C.token, chain: C.chain, amount, payWithToken: ps, payWithChain: pc, boxEl: document.getElementById("pquote"), btnEl: ev.target });
+  };
   document.getElementById("go").onclick = () => {
+    clearPQuote();
     const [ps, pc] = curSrc();
     const amount = C.amount || ((document.getElementById("am") || {}).value || "").trim();
     runPayQuote({ token: C.token, chain: C.chain, amount, payWithToken: ps, payWithChain: pc, recipient: C.to, refundAddress: rf.value.trim(), isTestMode: false, outEl: document.getElementById("out"), triggerBtn: document.getElementById("go") });

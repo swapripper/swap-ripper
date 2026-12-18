@@ -5,8 +5,8 @@ description: Swap or bridge crypto tokens across 25+ blockchains (BTC, ETH, SOL,
 
 # Swap Ripper: cross-chain swaps
 
-Base URL: `https://swap-ripper.szydlow45.workers.dev`
-MCP: `https://swap-ripper.szydlow45.workers.dev/mcp` · REST: `/api/*` · Full guide: `/llms.txt`
+Base URL: `https://swapripper.com`
+MCP: `https://swapripper.com/mcp` · REST: `/api/*` · Full guide: `/llms.txt`
 
 ## When to use
 - The user wants to swap, bridge or convert tokens between chains.
@@ -26,4 +26,4 @@ MCP: `https://swap-ripper.szydlow45.workers.dev/mcp` · REST: `/api/*` · Full g
 - Amounts are human-readable decimals ("25.5"), never base units.
 - Never send to a deposit address after its deadline. Get a new quote instead.
 - Failed or short deposits are refunded to `refund_address` automatically.
-- Fee: 0.20% (lower for large swaps), already included in quotes. best_price_check compares each quote with Relay live.
+- Fee: 0.20%, already included in quotes. best_price_check compares each quote with Relay live.
