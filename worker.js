@@ -5775,6 +5775,32 @@ function serverJson(origin) {
   };
 }
 
+function mcpServerCard(origin) {
+  return {
+    name: "io.github.swapripper/swap-ripper",
+    title: "Swap Ripper",
+    description: "Payments for AI agents in any coin: pay bills, get paid, one-tap approval, quantum-safe receipts.",
+    version: VERSION,
+    websiteUrl: origin,
+    documentationUrl: `${origin}/llms.txt`,
+    repository: { url: "https://github.com/swapripper/swap-ripper", source: "github" },
+    icons: [{ src: `${origin}/icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] }],
+    remotes: [
+      {
+        type: "streamable-http",
+        url: `${origin}/mcp`,
+        supportedProtocolVersions: ["2025-06-18", "2025-03-26", "2024-11-05"],
+      },
+      {
+        type: "streamable-http",
+        url: `${origin}/mcp/full`,
+        supportedProtocolVersions: ["2025-06-18", "2025-03-26", "2024-11-05"],
+      },
+    ],
+    authentication: { required: false },
+  };
+}
+
 function landing(origin, c) {
   const fee = (c.feeBps / 100).toFixed(1).replace(/\.0$/, "");
   const inst = installLinks(origin);
@@ -9705,6 +9731,9 @@ export default {
       }
       if (path === "/.well-known/mcp.json" || path === "/.well-known/mcp") {
         return json({ name: NAME, version: VERSION, description: DESCRIPTION, transport: "streamable-http", url: `${origin}/mcp` });
+      }
+      if (path === "/.well-known/mcp/server-card.json") {
+        return json(mcpServerCard(origin), 200, { "Cache-Control": "public, max-age=3600" });
       }
       if (path === "/.well-known/agent.json" || path === "/.well-known/agent-card.json") { track(c, "view:agent_card"); return json(agentCard(origin)); }
       if (path === "/server.json") return json(serverJson(origin));

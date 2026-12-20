@@ -93,5 +93,30 @@ ck("/pay checkout link sets noindex meta and keeps canonical /pay",
   payCheckout.t.includes('<meta name="robots" content="noindex">') &&
   payCheckout.t.includes(`<link rel="canonical" href="${PUBLIC}/pay">`));
 
+// 5. /.well-known/mcp/server-card.json (SEP-2127)
+kvWrites = 0;
+const sc = await req("/.well-known/mcp/server-card.json");
+const scj = JSON.parse(sc.t);
+ck("/.well-known/mcp/server-card.json returns 200 JSON with 1h cache and 0 KV writes",
+  sc.s === 200 &&
+  /application\/json/i.test(sc.h.get("content-type") || "") &&
+  sc.h.get("cache-control") === "public, max-age=3600" &&
+  kvWrites === 0,
+  JSON.stringify({ s: sc.s, ct: sc.h.get("content-type"), cc: sc.h.get("cache-control"), kvWrites }));
+ck("server-card.json matches SEP-2127 identity, docs, no-auth, and remotes",
+  scj.name === "io.github.swapripper/swap-ripper" &&
+  scj.title === "Swap Ripper" &&
+  typeof scj.version === "string" &&
+  scj.websiteUrl === WORKER_ORIGIN &&
+  scj.documentationUrl === `${WORKER_ORIGIN}/llms.txt` &&
+  scj.authentication?.required === false &&
+  Array.isArray(scj.remotes) &&
+  scj.remotes.length === 2 &&
+  scj.remotes[0].type === "streamable-http" &&
+  scj.remotes[0].url === `${WORKER_ORIGIN}/mcp` &&
+  scj.remotes[1].url === `${WORKER_ORIGIN}/mcp/full` &&
+  scj.remotes[0].supportedProtocolVersions.includes("2025-06-18"),
+  sc.t);
+
 if (fail) process.exit(1);
 console.log("ALL t51 SEO CRAWL-HYGIENE TESTS PASSED");
