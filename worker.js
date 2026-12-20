@@ -92,6 +92,7 @@ function instructions(c) {
 }
 
 // ------------------------------------------------------------------ helpers
+const HSTS = "max-age=31536000; includeSubDomains";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
@@ -100,10 +101,10 @@ const cors = {
 };
 const json = (obj, status = 200, extra = {}) =>
   new Response(JSON.stringify(obj, null, 2), {
-    status, headers: { "Content-Type": "application/json", ...cors, ...extra },
+    status, headers: { "Content-Type": "application/json", ...cors, "Strict-Transport-Security": HSTS, ...extra },
   });
 const text = (body, type = "text/plain", status = 200) =>
-  new Response(body, { status, headers: { "Content-Type": `${type}; charset=utf-8`, ...cors,
+  new Response(body, { status, headers: { "Content-Type": `${type}; charset=utf-8`, ...cors, "Strict-Transport-Security": HSTS,
     ...(type === "text/html" ? { "X-Frame-Options": "DENY", "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://raw.githubusercontent.com/swapripper/; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" } : {}) } });
 
 class UserError extends Error {}
@@ -261,10 +262,10 @@ const ADDR = {
   near: /^([a-z0-9]+[-_])*[a-z0-9]+(\.([a-z0-9]+[-_])*[a-z0-9]+)*$|^[0-9a-f]{64}$/,
   doge: /^[DA9][1-9A-HJ-NP-Za-km-z]{25,34}$/,
 };
-// U.S. Treasury (OFAC) sanctioned crypto addresses, from the public SDN list
-// (mirrored at github.com/0xB10C/ofac-sanctioned-digital-currency-addresses). Swap Ripper refuses to pay,
+// U.S. Treasury (OFAC) sanctioned crypto addresses, extracted from the official SDN_ADVANCED.XML
+// (also mirrored at github.com/0xB10C/ofac-sanctioned-digital-currency-addresses). Swap Ripper refuses to pay,
 // refund to, invoice for or sell access to these addresses. Refresh the list with each release.
-const SANCTIONS_LIST_DATE = "2026-11-25";
+const SANCTIONS_LIST_DATE = "2026-12-18";
 const SANCTIONED = new Set(`
 0x0330070fd38ec3bb94f58fa55d40368271e9e54a
 0x038989cbb1710c72b9920dc4fa529158f463e72c
@@ -403,6 +404,7 @@ const SANCTIONED = new Set(`
 12mnkr2yp4m3ceqvcvvqzsvxucg47lhmu1
 12npckhddsnidkd9rryuchstt9remnijjg
 12qtd5bfwrsdnsazy76uve1xycgntojh9h
+12sjrrhofesednrhtgwvvrqjfth8fztdx9
 12udabs2tkx7nxcsj6kpqxfakje52zplhz
 12vryzgs1nmf9khhped24xbb1allrpv2ct
 12w6v1qaabc4w8h8c2cu5skfakdsv3eruw
@@ -783,7 +785,18 @@ const SANCTIONED = new Set(`
 3qw9fn19gcnga9lfhfpm99agzuqxbnjr2i
 3qwudp5tap4grruuevdud1ewetb7hc3wdh
 42rlpacwzpx3vyymxsueqsogfynbdqxk298edsnoyohi
+44dzuj7w1t3fkavfw8xyxuvoagsbfvxef2wcbnsjnkgwyorpljbjth5vksfhlgkpykjb2j341tdzhbnbpv72wl7e8zuxfr2
+45ezvpejnskyntjhyyeb7fbfzi1sxyqozc5ffseh8jpgw4jzqqvxykntfk5ugfiij7hp3qpv3t5hcr7f3fnmz2mze1akqwo
+47fvhkrkwgnls81ubqgy8ui6axab1627hjjky2qpnwxmbgfx7387kcy6rzschggmqaah6cbxkxas4862ts2fhs9brdmuyav
+49hqitrzdnhyjgteahggpcfsjdtembutu6cyr4jv1r7k2eej9rgt8jpfiyda4tzm6rzifrhmmzgsrhheqpdykbe5b2ufnsl
+5be5543ff73456ab9f2d207887e2af87322c651ea1a873c5b25b7ffae456c320
 6wjqwwra8ombzaw6vhrg5xpq972jcyf6bbhifcbwmr4u
+84awzjefwxneuhj8lwinxo93aqyr6ws8zcnabcoghrl7etvbmbovdhiusv9xlhjrpa8t64hysamc8bhtwxov9129ehuju62
+86ze8c9ouftdstxzfbhfsjypjvw6gykqjeeaggy3hbvl1ou2tk79dfsj5yiz3wjdhp541tizcq8bvcxctvhqncuc3asa8wz
+87xwtp9tbechxcwbymk1kenoy4gexkrvinzmhnc5pvo5exz1qxjtrryfexpuhf7fnis7kzbznjegwejhmbfb647171y66id
+884bz8uh63aysjvdkfwfscrywzggnbjfl7pztqvwnsrtyt4refswyvkcj9keguthehhhmuj87citbfyzoesrmj4l1fvsoxl
+88wrzugmuc5yqvxpkpelfhqezww28xtgyzcizkqeyptarcjznnkvrcg7ppoeewaj5a7wwbh5m2x9ycxrfukbeptacsg4bvn
+8ang5nbnapl94yakrfcsas7g2fjei1dwvcfntn3wq5hpfsgtnusgxaxe24bbhxuktgf8esrnmswareriqnbsbsbmre5nm5m
 bc1q05aktddf9ce4p7hh3stgsf253m4vweu7nkhtmw
 bc1q202ajnhxgg9d9jjczmg0g4usp6haqldyy2eakl
 bc1q237mvl0heyw0r38wd3xz8h5mar96rrwpams8pp
@@ -930,8 +943,13 @@ bc1qyy5pt5cx3zth8xlj92lq5y87dh8xv3nwgs4ncq
 bc1qz654h5qcqzalv6ltpxsk4ksdcc3e20wkedqntgnarv3a0t2e2p7scr48pl
 bc1qzcg8y0utezp7zkp2cmqppd3x80l4gpqzew25wy
 bc1qzqqdvukupr0qr5uckn2zjn40mkflnxu8fuuqdp
+bnb136ns6lfw4zs5hg4n85vdthaad7hq5m4gtkgf23
+dffjhnqnzf8rf67tynespu7mugupytzv7z
+dhzavdeol3pjgelwndejwwma1ceq9j9cpo
+dtqpkq96rqktvhcohqqd9bksmgrjashggo
 fc1ewquzyteagadva1uthxccznyg1x2plt2dfnu1cjdh
 fucc7goywt5tsntjwl23xx9ukcvc18chjmefpl3vjdcc
+gpwg61xohqqpnmaucfacuq5h9sgcdv9tps
 laizkts5duhpup1ntqcc83ms7hwk6vk85z
 layuy1dgfvsusf5kbphblrm8krotqiwujn
 lbpaqhvemzbv3pvaqiatdnz3u1t6ezial1
@@ -4413,6 +4431,7 @@ async function handleGateway(request, url, c) {
   rh.set("Content-Security-Policy", "sandbox; default-src 'none'; frame-ancestors 'none'");
   rh.set("X-Content-Type-Options", "nosniff");
   rh.set("Referrer-Policy", "no-referrer");
+  rh.set("Strict-Transport-Security", HSTS);
   if (up.status >= 300 && up.status < 400) return json({ error: "The API tried to redirect; redirects aren't forwarded. Your credit was not used." }, 502);
   return new Response(up.body, { status: up.status, headers: rh });
 }
@@ -5571,7 +5590,7 @@ async function handleMcp(request, c) {
   if (request.method === "GET") {
     return json({ error: "This MCP server uses stateless Streamable HTTP. POST JSON-RPC to this URL." }, 405, { Allow: "POST" });
   }
-  if (request.method === "DELETE") return new Response(null, { status: 204, headers: cors });
+  if (request.method === "DELETE") return new Response(null, { status: 204, headers: { ...cors, "Strict-Transport-Security": HSTS } });
   const parsed = await readJsonBody(request);
   if (parsed.tooLarge) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large (max 64 KB)." } }, 413);
   if (!parsed.ok) {
@@ -5581,10 +5600,10 @@ async function handleMcp(request, c) {
   if (Array.isArray(body)) {
     if (body.length > MAX_BATCH) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: `Batch too large: send at most ${MAX_BATCH} messages per request.` } }, 400);
     const out = (await Promise.all(body.map((m) => handleRpc(m, c)))).filter(Boolean);
-    return out.length ? json(out) : new Response(null, { status: 202, headers: cors });
+    return out.length ? json(out) : new Response(null, { status: 202, headers: { ...cors, "Strict-Transport-Security": HSTS } });
   }
   const res = await handleRpc(body, c);
-  return res ? json(res) : new Response(null, { status: 202, headers: cors });
+  return res ? json(res) : new Response(null, { status: 202, headers: { ...cors, "Strict-Transport-Security": HSTS } });
 }
 
 // ------------------------------------------------------------------ REST
@@ -9660,13 +9679,13 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.hostname.toLowerCase() === "www.swapripper.com" && (request.method === "GET" || request.method === "HEAD")) {
-      return Response.redirect("https://swapripper.com" + url.pathname + url.search, 301);
+      return new Response(null, { status: 301, headers: { Location: "https://swapripper.com" + url.pathname + url.search, "Strict-Transport-Security": HSTS } });
     }
     const origin = url.origin;
     const c = cfg(env);
     c.origin = origin;
     c.waitUntil = ctx && ctx.waitUntil ? (p) => ctx.waitUntil(p) : null;
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors, "Strict-Transport-Security": HSTS } });
 
     c.ip = request.headers.get("cf-connecting-ip") || "";
     c.ua = request.headers.get("user-agent") || "";
@@ -9721,8 +9740,8 @@ export default {
       if (path === "/openapi.json") { track(c, "view:openapi"); return json(openapi(origin)); }
       if (path === "/exposure" || path === "/check") { track(c, "view:exposure"); return text(exposurePage(origin, c), "text/html"); }
       if (path === "/.well-known/security.txt" || path === "/security.txt") return text(securityTxt(origin));
-      if (path === "/robots.txt") return new Response(robotsTxt(), { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=86400", ...cors } });
-      if (path === "/sitemap.xml") return new Response(sitemapXml(), { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=86400", ...cors } });
+      if (path === "/robots.txt") return new Response(robotsTxt(), { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=86400", "Strict-Transport-Security": HSTS, ...cors } });
+      if (path === "/sitemap.xml") return new Response(sitemapXml(), { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=86400", "Strict-Transport-Security": HSTS, ...cors } });
       if (path === "/llms.txt") { track(c, "view:llms"); return text(llmsTxt(origin, c)); }
       if (path === "/stats") {
         if (!allowBurst(c, "stats", 15)) return json({ error: "Too many stats requests in the last minute. Wait a minute." }, 429);
@@ -9739,19 +9758,19 @@ export default {
       if (path === "/server.json") return json(serverJson(origin));
       if (path.startsWith("/w/")) {
         const p = await readWalletLink(c, path.slice(3));
-        if (!p) return new Response("This wallet link is invalid or has been changed.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-        if (c.block.has(String(p.to).toLowerCase()) || (p.rc && c.block.has(String(p.rc).toLowerCase())) || isSanctioned(p.to) || isSanctioned(p.rc)) return new Response("This payment has been disabled.", { status: 410, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+        if (!p) return new Response("This wallet link is invalid or has been changed.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Strict-Transport-Security": HSTS } });
+        if (c.block.has(String(p.to).toLowerCase()) || (p.rc && c.block.has(String(p.rc).toLowerCase())) || isSanctioned(p.to) || isSanctioned(p.rc)) return new Response("This payment has been disabled.", { status: 410, headers: { "Content-Type": "text/plain; charset=utf-8", "Strict-Transport-Security": HSTS } });
         track(c, "view:wallet_link");
         return text(walletPage(p), "text/html");
       }
       if (path === "/terms") { track(c, "view:terms"); return text(termsPage(origin), "text/html"); }
       if (path === "/sell") { track(c, "view:sell"); return text(sellPage(), "text/html"); }
       if (path === "/limits") { track(c, "view:limits"); return text(limitsPage(), "text/html"); }
-      if (path === "/button.svg") return new Response(buttonSvg(url.searchParams.get("t")), { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", ...cors } });
-      if (path === "/icon.svg" || path === "/favicon.svg" || path === "/favicon.ico") return new Response(ICON_SVG, { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400", ...cors } });
+      if (path === "/button.svg") return new Response(buttonSvg(url.searchParams.get("t")), { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "Strict-Transport-Security": HSTS, ...cors } });
+      if (path === "/icon.svg" || path === "/favicon.svg" || path === "/favicon.ico") return new Response(ICON_SVG, { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400", "Strict-Transport-Security": HSTS, ...cors } });
       if (path === "/health") return json({ ok: true, version: VERSION, fee_bps: c.feeBps, fee_recipient_set: !!c.feeTo, api_key_set: !!c.jwt, sanctions_screening: { addresses: SANCTIONED.size, list_date: SANCTIONS_LIST_DATE } });
       if (path === "/") { track(c, "view:home"); return text(landing(origin, c), "text/html"); }
-      if (path === "/pay" && [url.searchParams.get("to"), url.searchParams.get("inv")].some((v) => v && (c.block.has(v.toLowerCase()) || isSanctioned(v)))) return new Response("This payment link has been disabled.", { status: 410, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+      if (path === "/pay" && [url.searchParams.get("to"), url.searchParams.get("inv")].some((v) => v && (c.block.has(v.toLowerCase()) || isSanctioned(v)))) return new Response("This payment link has been disabled.", { status: 410, headers: { "Content-Type": "text/plain; charset=utf-8", "Strict-Transport-Security": HSTS } });
       if (path === "/pay") { track(c, url.searchParams.get("to") ? "view:pay_link" : "view:pay_builder"); return text(payPage(origin, url.searchParams), "text/html"); }
       return json({ error: "Not found" }, 404);
     } catch (e) {

@@ -37,7 +37,7 @@ export default {
       try { const body = await request.json(); id = Array.isArray(body) ? null : (body && body.id) ?? null; } catch {}
       return new Response(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message: MSG } }), {
         status: 503,
-        headers: { "content-type": "application/json", "retry-after": "86400", "access-control-allow-origin": "*" },
+        headers: { "content-type": "application/json", "retry-after": "86400", "access-control-allow-origin": "*", "strict-transport-security": "max-age=31536000; includeSubDomains" },
       });
     }
 
@@ -45,19 +45,19 @@ export default {
     if (url.pathname.startsWith("/api")) {
       return new Response(JSON.stringify({ paused: true, error: MSG }), {
         status: 503,
-        headers: { "content-type": "application/json", "retry-after": "86400", "access-control-allow-origin": "*" },
+        headers: { "content-type": "application/json", "retry-after": "86400", "access-control-allow-origin": "*", "strict-transport-security": "max-age=31536000; includeSubDomains" },
       });
     }
 
     if (url.pathname === "/icon.svg") {
       return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14213D"/><path d="M22 20h20v6H22zm0 18h20v6H22z" fill="#fff"/></svg>', {
-        headers: { "content-type": "image/svg+xml" },
+        headers: { "content-type": "image/svg+xml", "strict-transport-security": "max-age=31536000; includeSubDomains" },
       });
     }
 
     return new Response(PAGE, {
       status: 503,
-      headers: { "content-type": "text/html; charset=utf-8", "retry-after": "86400" },
+      headers: { "content-type": "text/html; charset=utf-8", "retry-after": "86400", "strict-transport-security": "max-age=31536000; includeSubDomains" },
     });
   },
 };

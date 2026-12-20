@@ -304,6 +304,11 @@ const req = async (env, p, b, h = {}, ip = null) => {
   const csp = home.h.get("content-security-policy") || "";
   ck("strict CSP present on HTML pages", csp.includes("default-src 'self'") && csp.includes("object-src 'none'") && csp.includes("frame-ancestors 'none'"), csp);
 
+  const health = await req(env, "/health");
+  const limits = await req(env, "/limits");
+  const wantHsts = "max-age=31536000; includeSubDomains";
+  ck("HSTS header present on /, /health, and /limits", home.h.get("strict-transport-security") === wantHsts && health.h.get("strict-transport-security") === wantHsts && limits.h.get("strict-transport-security") === wantHsts, JSON.stringify({ home: home.h.get("strict-transport-security"), health: health.h.get("strict-transport-security"), limits: limits.h.get("strict-transport-security") }));
+
   ck("paused-worker exports both PolicyLedger and AccessLedger", typeof PausedPL === "function" && typeof PausedAL === "function" && typeof paused.fetch === "function");
 }
 
