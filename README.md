@@ -9,6 +9,8 @@
   <img src="https://img.shields.io/badge/API%20key-not%20needed-0F8A5F?style=flat-square" alt="No API key">
   <img src="https://img.shields.io/badge/fee-0.2%25-4A5878?style=flat-square" alt="0.2% fee">
   <img src="https://img.shields.io/badge/license-AGPL--3.0-4A5878?style=flat-square" alt="AGPL-3.0">
+  <a href="https://mcpservers.org/servers/swapripper/swap-ripper"><img src="https://mcpservers.org/badge.svg" alt="Listed on mcpservers.org" height="20"></a>
+  <a href="https://glama.ai/mcp/servers/swapripper/swap-ripper"><img src="https://glama.ai/mcp/servers/swapripper/swap-ripper/badges/score.svg" alt="Glama score" height="20"></a>
 </p>
 
 <p align="center">
