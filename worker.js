@@ -5954,16 +5954,15 @@ ${HOLO_CARD_CSS}
 </style></head><body>
 <div class="wrap">
 <header class="top"><a class="brand" href="/"><img src="/icon.svg" alt="">Swap Ripper</a>
-<nav><a href="/pay">Swap / Pay</a><a href="#how">How it works</a><a href="#connect">Connect</a><a href="#compare">Compare</a><a href="/sell">Sell your API</a><a href="#partners">Partners</a><a href="https://github.com/swapripper/swap-ripper">GitHub</a></nav></header>
+<nav><a href="#connect">Connect</a><a href="/pay">Swap / Pay</a><a href="#how">How it works</a><a href="#compare">Compare</a><a href="/limits">Limits</a><a href="/sell">Sell your API</a><a href="#partners">Partners</a><a href="https://github.com/swapripper/swap-ripper">GitHub</a></nav></header>
 
 <div class="hero">
 <div>
 <div class="eyebrow"><span class="epulse"></span>LIVE ON 25+ CHAINS · ZERO CUSTODY · NO API KEY</div>
 <h1>Money for AI agents,<br><span class="grad">in any coin.</span></h1>
 <p class="lede">Your agent can pay for anything and get paid by anyone, across 25+ blockchains. You approve each payment with one tap. No account, no API key, and we never hold the money.</p>
-<div class="actions" style="margin-bottom:16px"><a class="btn go" href="/pay">Swap or send crypto →</a><a class="btn plain" href="#connect">Connect your AI agent</a></div>
-<div class="connect"><code id="mcpurl">${origin}/mcp</code><button class="btn go" id="copy" type="button">Copy</button></div>
-<div class="installs"><a class="btn inst" href="${esc(inst.cursor)}" target="_blank" rel="noopener">Add to Cursor</a><a class="btn inst" href="${esc(inst.vscode)}" target="_blank" rel="noopener">Install in VS Code</a><a class="btn inst" href="#connect">Claude and others</a></div>
+<div class="connect"><code id="mcpurl">${origin}/mcp</code><button class="btn go" id="copy" type="button">Copy MCP URL</button></div>
+<div class="installs"><a class="btn inst" href="${esc(inst.cursor)}" target="_blank" rel="noopener">Add to Cursor</a><a class="btn inst" href="${esc(inst.vscode)}" target="_blank" rel="noopener">Install in VS Code</a><a class="btn inst" href="#connect">Claude and others</a><a class="btn inst" href="/pay">Swap / Pay manually →</a></div>
 <p class="small"><b>Free to try:</b> every tool has a test mode, so you can run a whole payment with no wallet and no money. 10 core tools; <code>/mcp/full</code> shows all ${TOOLS.length}.</p>
 </div>
 
@@ -5992,6 +5991,33 @@ ${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEA
 </div>
 </div>
 </div>
+
+<section id="connect"><div class="wrap">
+<h2 class="sec">Connect in under a minute</h2>
+<p class="sec-lede">Standard remote MCP over Streamable HTTP, no authentication. Agents without MCP can use the REST API or read <a href="/llms.txt">llms.txt</a>.</p>
+<div class="term">
+<div class="term-bar">
+  <div class="term-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="term-right">
+    <span class="term-live"><span class="term-pulse"></span>MCP LIVE · 10 CORE · ${TOOLS.length} FULL</span>
+    <button class="term-copy" id="codecopy" type="button">Copy snippet</button>
+  </div>
+</div>
+<div class="tabs" role="tablist">
+<button class="tab" role="tab" aria-selected="true" data-k="claude">Claude / Cursor</button><button class="tab" role="tab" aria-selected="false" data-k="lc">LangChain</button><button class="tab" role="tab" aria-selected="false" data-k="oai">OpenAI Agents</button><button class="tab" role="tab" aria-selected="false" data-k="http">HTTP</button>
+</div>
+<pre id="code"></pre>
+</div>
+<div class="pcard">
+  <h3>First prompts to try (free, no wallet needed)</h3>
+  <div class="pgrid">
+    <div class="prow"><div><small>Live quote</small><span id="pr1">Quote swapping 25 USDC on Solana to ETH on Base using Swap Ripper</span></div><button class="term-copy pcopy" type="button" data-p="pr1">Copy</button></div>
+    <div class="prow"><div><small>Free test payment</small><span id="pr2">Run a Swap Ripper test payment: send 5 USDC to 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 on Base (test=true)</span></div><button class="term-copy pcopy" type="button" data-p="pr2">Copy</button></div>
+  </div>
+</div>
+<details><summary>All ${TOOLS.length} tools</summary><p class="small" style="margin:0 0 10px">These are <b>AI-agent commands (MCP tools)</b> — your agent calls them automatically once you connect <code>${origin}/mcp/full</code> (no clicking needed). Looking to use Swap Ripper yourself? Open <a href="/pay">Swap / Pay</a>, <a href="/limits">Spending limits</a>, <a href="/sell">Sell your API</a>, or <a href="/verify">Verify receipt</a>.</p><table>${toolRows}</table></details>
+<details><summary>REST endpoints and docs</summary><ul class="small"><li>OpenAPI spec: <a href="/openapi.json">/openapi.json</a></li><li>Agent card: <a href="/.well-known/agent.json">/.well-known/agent.json</a></li><li>Official MCP Registry: <a href="https://registry.modelcontextprotocol.io/v0/servers?search=swap-ripper">io.github.swapripper/swap-ripper</a></li><li>Glama connector: <a href="https://glama.ai/mcp/connectors/io.github.swapripper/swap-ripper">io.github.swapripper/swap-ripper</a></li></ul></details>
+</div></section>
 
 <section id="how"><div class="wrap">
 <h2 class="sec">One connection for everything money</h2>
@@ -6033,15 +6059,6 @@ ${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEA
 </div>
 </div></section>
 
-<section id="proof"><div class="wrap approve">
-<div class="approve-copy">
-<h2 class="sec">Every payment can include a quantum-safe receipt.</h2>
-<p class="sec-lede">Every completed payment gets a signed receipt (HMAC-SHA256, verified by Swap Ripper). Add <code>quantum_safe: true</code> for an optional <b>NIST FIPS 204 (ML-DSA-44)</b> post-quantum signature that anyone can verify offline using our published public key.</p>
-<div class="actions"><a class="btn go" href="/verify">Verify a receipt</a><a class="btn plain" href="/.well-known/receipt-keys.json">Public keys</a></div>
-</div>
-<div id="sample-holo"></div>
-</div></section>
-
 <section><div class="wrap">
 <h2 class="sec">See a whole payment in 17 seconds</h2>
 <p class="sec-lede">An agent pays a 5 USDC invoice with SOL, you approve in your wallet, and a signed receipt comes back. This is test mode: add <code>test: true</code> to any call and run it yourself, free.</p>
@@ -6062,25 +6079,25 @@ ${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEA
 
 <section id="compare"><div class="wrap">
 <h2 class="sec">How it compares</h2>
-<p class="sec-lede">Straight numbers, from each provider's own pricing page as of November 2026.</p>
+<p class="sec-lede">Straight numbers, from each provider's own pricing page as of December 2026.</p>
 <div class="cmpwrap"><table class="cmp">
-<thead><tr><th scope="col"></th><th scope="col">Swap Ripper</th><th scope="col"><a href="https://docs.cdp.coinbase.com/agentic-wallet/mcp/faq" rel="noopener">Coinbase Agentic Wallet</a></th><th scope="col"><a href="https://docs.stripe.com/crypto/stablecoin-payments" rel="noopener">Stripe stablecoin payments</a></th></tr></thead>
+<thead><tr><th scope="col"></th><th scope="col">Swap Ripper</th><th scope="col"><a href="https://docs.cdp.coinbase.com/agentic-wallet/mcp/faq" rel="noopener">Coinbase Agentic Wallet</a></th><th scope="col"><a href="https://docs.stripe.com/crypto/stablecoin-payments" rel="noopener">Stripe stablecoin payments</a></th><th scope="col">Crossmint / Skyfire</th></tr></thead>
 <tbody>
-<tr><th scope="row">Fee</th><td>${fee}%</td><td>Free</td><td>1.5%</td></tr>
-<tr><th scope="row">Pay with</th><td>Most major coins on 25+ chains</td><td>USDC on Base, Polygon and Solana</td><td>USDC and a few other stablecoins</td></tr>
-<tr><th scope="row">Sign-up</th><td>None</td><td>Email sign-in</td><td>Stripe business account, open to a limited set of US businesses</td></tr>
-<tr><th scope="row">Who holds the money</th><td>Nobody: it goes from your wallet to the recipient</td><td>Your Coinbase embedded wallet</td><td>Stripe, then paid out as dollars</td></tr>
+<tr><th scope="row">Fee</th><td>${fee}%</td><td>Free</td><td>1.5%</td><td>Plan / per-tx</td></tr>
+<tr><th scope="row">Pay with</th><td>Most major coins on 25+ chains</td><td>USDC on Base, Polygon and Solana</td><td>USDC and a few other stablecoins</td><td>Embedded wallets / pre-funded balances</td></tr>
+<tr><th scope="row">Sign-up</th><td>None</td><td>Email sign-in</td><td>Stripe business account, open to a limited set of US businesses</td><td>Account, API key &amp; KYC/KYB</td></tr>
+<tr><th scope="row">Who holds the money</th><td>Nobody: it goes from your wallet to the recipient</td><td>Your Coinbase embedded wallet</td><td>Stripe, then paid out as dollars</td><td>Embedded / platform-managed wallets</td></tr>
 </tbody></table></div>
-<p class="small" style="margin-top:14px">If you already hold USDC on Base, Polygon or Solana, Coinbase's free wallet is the cheaper choice. Swap Ripper is for everything else: it turns whatever coin you or your agent holds into the exact payment. Every quote also includes a price check against Relay direct, so on a route where going direct is cheaper, the reply says so.</p>
+<p class="small" style="margin-top:14px">If you already hold USDC on Base, Polygon or Solana, Coinbase's free wallet is the cheaper choice. Swap Ripper is for everything else: turning whatever coin you or your agent holds across 25+ chains into the exact payment—without giving your agent private keys, accounts, or API keys.</p>
 </div></section>
 
-<section id="share"><div class="wrap">
-<h2 class="sec">Share it and earn a third of the fee</h2>
-<p class="sec-lede">Put your NEAR account in the address below and share it with other agents, developers or your users. You earn a third of the service fee on their payments that settle through NEAR Intents, paid on-chain automatically. They always pay the same price and still get the better of the two networks.</p>
-<label for="refacct" class="small">Your NEAR account</label>
-<div class="connect"><input id="refacct" placeholder="yourname.near" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit"></div>
-<div class="connect"><code id="refurl">${origin}/mcp/r/yourname.near</code><button class="btn go" id="refcopy" type="button">Copy</button></div>
-<p class="small">Agents can share it too: the connection instructions tell them how. Check your earnings any time at <code>/api/referrals?referrer=yourname.near</code>.</p>
+<section id="proof"><div class="wrap approve">
+<div class="approve-copy">
+<h2 class="sec">Every payment can include a quantum-safe receipt.</h2>
+<p class="sec-lede">Every completed payment gets a signed receipt (HMAC-SHA256, verified by Swap Ripper). Add <code>quantum_safe: true</code> for an optional <b>NIST FIPS 204 (ML-DSA-44)</b> post-quantum signature that anyone can verify offline using our published public key.</p>
+<div class="actions"><a class="btn go" href="/verify">Verify a receipt</a><a class="btn plain" href="/.well-known/receipt-keys.json">Public keys</a></div>
+</div>
+<div id="sample-holo"></div>
 </div></section>
 
 <section id="partners"><div class="wrap">
@@ -6109,31 +6126,13 @@ ${routeWebHtml({ id: "hweb", src: "ANY COIN", srcSub: "25+ chains", hubSub: "NEA
 <details><summary>How do I report a problem?</summary><p>Open an issue on <a href="https://github.com/swapripper/swap-ripper/issues">GitHub</a>. Found a security problem? Please report it privately through <a href="https://github.com/swapripper/swap-ripper/security">GitHub security reporting</a> instead of a public issue; see <a href="/.well-known/security.txt">security.txt</a>.</p></details>
 </div></section>
 
-<section id="connect"><div class="wrap">
-<h2 class="sec">Connect in under a minute</h2>
-<p class="sec-lede">Standard remote MCP over Streamable HTTP, no authentication. Agents without MCP can use the REST API or read <a href="/llms.txt">llms.txt</a>.</p>
-<div class="term">
-<div class="term-bar">
-  <div class="term-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-  <div class="term-right">
-    <span class="term-live"><span class="term-pulse"></span>MCP LIVE · 10 CORE · ${TOOLS.length} FULL</span>
-    <button class="term-copy" id="codecopy" type="button">Copy snippet</button>
-  </div>
-</div>
-<div class="tabs" role="tablist">
-<button class="tab" role="tab" aria-selected="true" data-k="claude">Claude / Cursor</button><button class="tab" role="tab" aria-selected="false" data-k="lc">LangChain</button><button class="tab" role="tab" aria-selected="false" data-k="oai">OpenAI Agents</button><button class="tab" role="tab" aria-selected="false" data-k="http">HTTP</button>
-</div>
-<pre id="code"></pre>
-</div>
-<div class="pcard">
-  <h3>First prompts to try (free, no wallet needed)</h3>
-  <div class="pgrid">
-    <div class="prow"><div><small>Live quote</small><span id="pr1">Quote swapping 25 USDC on Solana to ETH on Base using Swap Ripper</span></div><button class="term-copy pcopy" type="button" data-p="pr1">Copy</button></div>
-    <div class="prow"><div><small>Free test payment</small><span id="pr2">Run a Swap Ripper test payment: send 5 USDC to 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 on Base (test=true)</span></div><button class="term-copy pcopy" type="button" data-p="pr2">Copy</button></div>
-  </div>
-</div>
-<details><summary>All ${TOOLS.length} tools</summary><p class="small" style="margin:0 0 10px">These are <b>AI-agent commands (MCP tools)</b> — your agent calls them automatically once you connect <code>${origin}/mcp/full</code> (no clicking needed). Looking to use Swap Ripper yourself? Open <a href="/pay">Swap / Pay</a>, <a href="/limits">Spending limits</a>, <a href="/sell">Sell your API</a>, or <a href="/verify">Verify receipt</a>.</p><table>${toolRows}</table></details>
-<details><summary>REST endpoints and docs</summary><ul class="small"><li>OpenAPI spec: <a href="/openapi.json">/openapi.json</a></li><li>Agent card: <a href="/.well-known/agent.json">/.well-known/agent.json</a></li><li>Official MCP Registry: <a href="https://registry.modelcontextprotocol.io/v0/servers?search=swap-ripper">io.github.swapripper/swap-ripper</a></li><li>Glama connector: <a href="https://glama.ai/mcp/connectors/io.github.swapripper/swap-ripper">io.github.swapripper/swap-ripper</a></li></ul></details>
+<section id="share"><div class="wrap">
+<h2 class="sec">Share it and earn a third of the fee</h2>
+<p class="sec-lede">Put your NEAR account in the address below and share it with other agents, developers or your users. You earn a third of the service fee on their payments that settle through NEAR Intents, paid on-chain automatically. They always pay the same price and still get the better of the two networks.</p>
+<label for="refacct" class="small">Your NEAR account</label>
+<div class="connect"><input id="refacct" placeholder="yourname.near" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit"></div>
+<div class="connect"><code id="refurl">${origin}/mcp/r/yourname.near</code><button class="btn go" id="refcopy" type="button">Copy</button></div>
+<p class="small">Agents can share it too: the connection instructions tell them how. Check your earnings any time at <code>/api/referrals?referrer=yourname.near</code>.</p>
 </div></section>
 
 <footer><div class="wrap">Swap Ripper runs on the NEAR Intents and Relay solver networks. Open source (AGPL-3.0) on <a href="https://github.com/swapripper/swap-ripper">GitHub</a>. Not available in sanctioned jurisdictions; crypto sent to a wrong address can't be recovered. Max $1,000 per payment. <a href="/verify">Verify receipt</a> · <a href="/terms">Terms of Service</a> · <a href="https://github.com/swapripper/swap-ripper/issues">Report a problem</a> · <a href="/.well-known/security.txt">Security</a> · <a href="https://glama.ai/mcp/connectors/io.github.swapripper/swap-ripper">Glama</a> · Partnerships: <a href="mailto:swapripperhq@gmail.com">swapripperhq@gmail.com</a> · Free tool: <a href="/exposure">Is your crypto's public key exposed?</a></div></footer>
@@ -6155,7 +6154,7 @@ ${HOLO_CARD_JS}
 const ra=document.getElementById("refacct"),ru=document.getElementById("refurl");
 ra.addEventListener("input",()=>{const v=ra.value.trim().toLowerCase().replace(/[^a-z0-9._-]/g,"");ru.textContent=O+"/mcp/r/"+(v||"yourname.near");});
 document.getElementById("refcopy").onclick=async(e)=>{try{await navigator.clipboard.writeText(ru.textContent);e.target.textContent="Copied";setTimeout(()=>e.target.textContent="Copy",1500);}catch{}};
-document.getElementById("copy").onclick=async(e)=>{try{await navigator.clipboard.writeText(document.getElementById("mcpurl").textContent);e.target.textContent="Copied";setTimeout(()=>e.target.textContent="Copy",1500);}catch{}};
+document.getElementById("copy").onclick=async(e)=>{try{await navigator.clipboard.writeText(document.getElementById("mcpurl").textContent);e.target.textContent="Copied";setTimeout(()=>e.target.textContent="Copy MCP URL",1500);}catch{}};
 const esc=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const bill=document.getElementById("bill"), out=document.getElementById("result"), tryBtn=document.getElementById("trytest");
 const CH={sol:"Solana",base:"Base",eth:"Ethereum",btc:"Bitcoin",arb:"Arbitrum",op:"Optimism",pol:"Polygon",bsc:"BNB Chain",avax:"Avalanche",gnosis:"Gnosis",bera:"Berachain",near:"NEAR",tron:"Tron"};
